@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
+import { drawFooter, drawLetterhead, embedLetterhead, LETTERHEAD_TOP } from '../common/letterhead.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -237,10 +238,15 @@ export class PunchService {
     const W = 842;
     const H = 595;
     const M = 36;
+    // The list is on the company's report template: the letterhead on each page.
+    const letterhead = await embedLetterhead(out);
+    const footer = `Punch list · ${project.name} · prepared on the Setjeka platform`;
     let page = out.addPage([W, H]);
-    let y = H - M;
+    let y = H - LETTERHEAD_TOP - 8;
     const head = () => {
-      page.drawText(safe(bold, `Punch list · ${project.name}${project.projectCode ? ` (${project.projectCode})` : ''}`), { x: M, y, size: 14, font: bold });
+      drawLetterhead(page, letterhead, bold);
+      drawFooter(page, font, footer);
+      page.drawText(safe(bold, `Punch list · ${project.name}${project.projectCode ? ` (${project.projectCode})` : ''}`), { x: M, y, size: 14, font: bold, color: rgb(11 / 255, 56 / 255, 36 / 255) });
       y -= 22;
       const cols: [string, number][] = [['No.', M], ['Item', M + 52], ['Where', M + 330], ['Given to', M + 470], ['Due', M + 600], ['Status', M + 670]];
       for (const [t, x] of cols) page.drawText(t.toUpperCase(), { x, y, size: 7.5, font: bold, color: rgb(0.4, 0.4, 0.4) });
@@ -256,7 +262,7 @@ export class PunchService {
     for (const it of items) {
       if (y < M + 20) {
         page = out.addPage([W, H]);
-        y = H - M;
+        y = H - LETTERHEAD_TOP - 8;
         head();
       }
       const where = it.document ? `${it.document.drawingNumber ?? it.document.name}${it.location ? ` · ${it.location}` : ''}` : (it.location ?? '—');

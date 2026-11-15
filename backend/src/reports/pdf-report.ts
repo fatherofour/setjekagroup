@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
+import { BRAND_GREEN, drawFooter, drawLetterhead, embedLetterhead, FOOTER_SPACE, LETTERHEAD_TOP, type Letterhead } from '../common/letterhead.js';
 import { OUTCOME_LABEL } from '../signoff/dto/decision.dto.js';
 import { fmtDate, fmtMoney, type ReportData } from './report-data.js';
 import { nextPeriod, periodLabel, statusCards, thisPeriod, type Rag } from './report-text.js';
@@ -8,7 +9,7 @@ const C = {
   cream: hex('FAF8F2'),
   panel: hex('F0EDDF'),
   line: hex('D8D4C4'),
-  green: hex('0F2A1F'),
+  green: BRAND_GREEN,
   mid: hex('3F7A4F'),
   pale: hex('DFE8DA'),
   gold: hex('B9832F'),
@@ -43,26 +44,27 @@ class Writer {
   bold!: PDFFont;
   serif!: PDFFont;
   footer = '';
+  letterhead: Letterhead | null = null;
 
   static async create(footer: string) {
     const w = new Writer();
     w.doc = await PDFDocument.create();
     [w.body, w.bold, w.serif] = await Promise.all([w.doc.embedFont(StandardFonts.Helvetica), w.doc.embedFont(StandardFonts.HelveticaBold), w.doc.embedFont(StandardFonts.TimesRomanBold)]);
     w.footer = footer;
+    w.letterhead = await embedLetterhead(w.doc);
     return w;
   }
 
   newPage() {
+    // The company's report template: white paper, the letterhead on every page.
     this.page = this.doc.addPage(A4);
-    this.page.drawRectangle({ x: 0, y: 0, width: A4[0], height: A4[1], color: C.cream });
-    this.page.drawRectangle({ x: 0, y: 0, width: A4[0], height: 26, color: C.panel });
-    this.page.drawText(safe(this.body, this.footer), { x: M, y: 9, size: 8, font: this.body, color: C.muted });
-    this.page.drawText(String(this.doc.getPageCount()), { x: A4[0] - M, y: 9, size: 8, font: this.body, color: C.muted });
-    this.y = A4[1] - M;
+    drawLetterhead(this.page, this.letterhead, this.bold);
+    drawFooter(this.page, this.body, this.footer, `Page ${this.doc.getPageCount()}`);
+    this.y = A4[1] - LETTERHEAD_TOP;
   }
 
   ensure(h: number) {
-    if (this.y - h < 40) this.newPage();
+    if (this.y - h < FOOTER_SPACE) this.newPage();
   }
 
   wrap(text: string, font: PDFFont, size: number, width: number) {
@@ -162,19 +164,20 @@ class Writer {
 }
 
 function cover(w: Writer, d: ReportData, title: string) {
+  // Under the letterhead: what the report is, the project, and the period.
   w.newPage();
   const p = w.page;
-  p.drawRectangle({ x: 0, y: A4[1] - 300, width: A4[0], height: 300, color: C.green });
-  p.drawText('SETJEKA GROUP', { x: M, y: A4[1] - 70, size: 11, font: w.bold, color: hex('E6D7B5') });
-  const name = w.wrap(d.project.name, w.serif, 30, A4[0] - 2 * M);
-  let y = A4[1] - 140;
-  for (const l of name) {
-    p.drawText(l, { x: M, y, size: 30, font: w.serif, color: C.white });
-    y -= 36;
+  let y = A4[1] - LETTERHEAD_TOP - 30;
+  p.drawText(safe(w.bold, title.toUpperCase()), { x: M, y, size: 10, font: w.bold, color: C.gold });
+  y -= 36;
+  for (const l of w.wrap(d.project.name, w.serif, 28, A4[0] - 2 * M)) {
+    p.drawText(l, { x: M, y, size: 28, font: w.serif, color: C.green });
+    y -= 34;
   }
-  p.drawText(safe(w.serif, title), { x: M, y: y - 6, size: 18, font: w.serif, color: hex('E6D7B5') });
-  p.drawText(safe(w.body, `${periodLabel(d)}   ·   ${d.project.stageLabel}`), { x: M, y: y - 34, size: 10.5, font: w.body, color: hex('CFE0D3') });
-  w.y = A4[1] - 330;
+  p.drawText(safe(w.body, `${periodLabel(d)}   ·   ${d.project.stageLabel}`), { x: M, y: y + 4, size: 10.5, font: w.body, color: C.muted });
+  y -= 14;
+  p.drawRectangle({ x: M, y, width: 64, height: 3, color: C.mid });
+  w.y = y - 26;
 }
 
 /** The project summary (Meeting 3 §2.9: PDF, a summary across the project,

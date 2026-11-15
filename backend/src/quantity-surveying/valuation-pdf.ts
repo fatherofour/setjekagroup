@@ -1,9 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { BRAND_GREEN, drawFooter, drawLetterhead, embedLetterhead, LETTERHEAD_TOP } from '../common/letterhead.js';
 
-const GREEN = rgb(0.059, 0.165, 0.122);
-const CREAM = rgb(0.98, 0.973, 0.949);
+const GREEN = BRAND_GREEN;
 const GOLD = rgb(0.725, 0.514, 0.184);
 const INK = rgb(0.13, 0.13, 0.13);
 const MUTED = rgb(0.42, 0.42, 0.42);
@@ -46,7 +44,7 @@ export interface ValuationSheet {
 }
 
 const day = (d: Date) => d.toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Johannesburg' });
-const money = (n: number) => n.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = (n: number) => n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function safe(font: PDFFont, s: string) {
   return [...s]
@@ -77,8 +75,7 @@ export async function valuationPdf(v: ValuationSheet): Promise<Uint8Array> {
   pdf.setAuthor('Setjeka Group');
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const logoPath = join(process.cwd(), 'assets', 'logo.png');
-  const logo = existsSync(logoPath) ? await pdf.embedPng(readFileSync(logoPath)) : null;
+  const letterhead = await embedLetterhead(pdf);
   const W = 595;
   const H = 842;
   const M = 44;
@@ -86,16 +83,12 @@ export async function valuationPdf(v: ValuationSheet): Promise<Uint8Array> {
   let y = H;
 
   const header = () => {
-    page.drawRectangle({ x: 0, y: H - 96, width: W, height: 96, color: GREEN });
-    if (logo) {
-      page.drawRectangle({ x: M - 8, y: H - 78, width: 120, height: 56, color: CREAM });
-      const s = Math.min(104 / logo.width, 44 / logo.height);
-      page.drawImage(logo, { x: M, y: H - 72, width: logo.width * s, height: logo.height * s });
-    }
+    // The company's report template: the letterhead, then the document's name and number.
+    drawLetterhead(page, letterhead, bold);
     const label = v.isFinal ? `FINAL ${v.heading}` : v.heading;
-    page.drawText(label, { x: W - M - bold.widthOfTextAtSize(label, 9), y: H - 40, size: 9, font: bold, color: GOLD });
-    page.drawText(safe(bold, v.number), { x: W - M - bold.widthOfTextAtSize(safe(bold, v.number), 20), y: H - 66, size: 20, font: bold, color: rgb(1, 1, 1) });
-    y = H - 120;
+    page.drawText(label, { x: M, y: H - LETTERHEAD_TOP - 8, size: 9, font: bold, color: GOLD });
+    page.drawText(safe(bold, v.number), { x: M, y: H - LETTERHEAD_TOP - 32, size: 20, font: bold, color: GREEN });
+    y = H - LETTERHEAD_TOP - 66;
   };
   header();
 
@@ -182,8 +175,7 @@ export async function valuationPdf(v: ValuationSheet): Promise<Uint8Array> {
   }
 
   for (const p of pdf.getPages()) {
-    p.drawRectangle({ x: 0, y: 0, width: W, height: 28, color: CREAM });
-    p.drawText(safe(font, `${v.heading === 'VALUATION' ? 'Valuation' : 'Payment certificate'} ${v.number} · ${v.contractTitle} · prepared on the Setjeka platform`), { x: M, y: 10, size: 7.5, font, color: MUTED });
+    drawFooter(p, font, `${v.heading === 'VALUATION' ? 'Valuation' : 'Payment certificate'} ${v.number} · ${v.contractTitle} · prepared on the Setjeka platform`, `Page ${pdf.getPages().indexOf(p) + 1} of ${pdf.getPageCount()}`);
   }
   return pdf.save();
 }

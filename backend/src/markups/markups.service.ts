@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { IsDateString, IsEnum, IsHexColor, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, IsBoolean } from 'class-validator';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { drawFooter, drawLetterhead, embedLetterhead, LETTERHEAD_TOP, type Letterhead } from '../common/letterhead.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -268,7 +269,7 @@ export class MarkupsService {
       drawMarkup(page, m.kind, m.geometry as Record<string, unknown>, HEX(m.color), m.text, n, font, bold, { scale, author: m.author.fullName, at: m.createdAt });
       if (n) legend.push({ n, page: m.page, text: m.text ?? '', author: m.author.fullName, issue: m.issue?.title ?? null, resolved: Boolean(m.resolvedAt) });
     }
-    if (legend.length) addLegend(pdf, `${r.document.drawingNumber ?? r.document.name} rev ${r.revisionNumber}`, legend, font, bold);
+    if (legend.length) addLegend(pdf, `${r.document.drawingNumber ?? r.document.name} rev ${r.revisionNumber}`, legend, font, bold, await embedLetterhead(pdf));
     const name = `${r.document.drawingNumber ?? r.document.name} rev ${r.revisionNumber} - marked up`.replace(/[^\w\- .]+/g, ' ').trim();
     return { bytes: Buffer.from(await pdf.save()), filename: `${name}.pdf` };
   }
@@ -415,12 +416,19 @@ function drawMarkup(
   }
 }
 
-function addLegend(pdf: PDFDocument, title: string, rows: { n: number; page: number; text: string; author: string; issue: string | null; resolved: boolean }[], font: PDFFont, bold: PDFFont) {
+function addLegend(pdf: PDFDocument, title: string, rows: { n: number; page: number; text: string; author: string; issue: string | null; resolved: boolean }[], font: PDFFont, bold: PDFFont, letterhead: Letterhead | null) {
   const W = 595;
   const H = 842;
   const M = 48;
-  let page = pdf.addPage([W, H]);
-  let y = H - M;
+  // The notes pages are on the company's report template; the drawing itself keeps its own title block.
+  const newPage = () => {
+    const p = pdf.addPage([W, H]);
+    drawLetterhead(p, letterhead, bold);
+    drawFooter(p, font, `Markup notes · ${title} · prepared on the Setjeka platform`);
+    return p;
+  };
+  let page = newPage();
+  let y = H - LETTERHEAD_TOP;
   page.drawText(safe(bold, `Markup notes · ${title}`), { x: M, y, size: 14, font: bold });
   y -= 26;
   const wrap = (s: string, width: number, size: number) => {
@@ -442,8 +450,8 @@ function addLegend(pdf: PDFDocument, title: string, rows: { n: number; page: num
     const meta = `Page ${r.page} · ${r.author}${r.issue ? ` · issue: ${r.issue}` : ''}${r.resolved ? ' · dealt with' : ''}`;
     const need = lines.length * 13 + 22;
     if (y - need < M) {
-      page = pdf.addPage([W, H]);
-      y = H - M;
+      page = newPage();
+      y = H - LETTERHEAD_TOP;
     }
     page.drawCircle({ x: M + 9, y: y - 4, size: 9, color: rgb(0.86, 0.15, 0.15) });
     const label = String(r.n);

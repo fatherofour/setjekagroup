@@ -1,8 +1,9 @@
 import QRCode from 'qrcode';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
+import { BRAND_GREEN, drawLetterhead, embedLetterhead, LETTERHEAD_TOP } from '../common/letterhead.js';
 
 // Setjeka green, and red for rejections.
-const GREEN = rgb(0.055, 0.239, 0.173);
+const GREEN = BRAND_GREEN;
 const RED = rgb(0.72, 0.11, 0.11);
 const INK = rgb(0.08, 0.12, 0.1);
 const MUTED = rgb(0.38, 0.43, 0.4);
@@ -89,11 +90,11 @@ async function addCertificatePage(doc: PDFDocument, d: SignOffDetails) {
   const right = width - 50;
   const tone = d.approved ? GREEN : RED;
 
-  page.drawRectangle({ x: 0, y: height - 90, width, height: 90, color: GREEN });
-  page.drawText('SETJEKA GROUP', { x: left, y: height - 45, size: 18, font: bold, color: rgb(1, 1, 1) });
-  page.drawText(d.kind === 'Certificate of completion' ? d.kind : 'Sign-off certificate', { x: left, y: height - 68, size: 12, font: regular, color: rgb(0.86, 0.93, 0.89) });
-
-  let y = height - 130;
+  // The company's report template: the letterhead, then what this page is.
+  drawLetterhead(page, await embedLetterhead(doc), bold);
+  let y = height - LETTERHEAD_TOP - 14;
+  page.drawText((d.kind === 'Certificate of completion' ? d.kind : 'Sign-off certificate').toUpperCase(), { x: left, y, size: 10, font: bold, color: GREEN });
+  y -= 26;
   page.drawText(safe(bold, d.projectName), { x: left, y, size: 11, font: bold, color: MUTED });
   y -= 24;
   for (const line of wrap(bold, d.title, 18, right - left)) {

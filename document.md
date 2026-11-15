@@ -4246,6 +4246,39 @@ A fresh critique (version 3, 14 Nov) found 28 problems after 2.54 to 2.56. All a
 - Browser, 9 of 9 (`e2e/critique-v3-ui.mjs`).
 - Still passing: 40/40 (14 Nov batch), 43/43 notes access, 22/22 firm deals, 39/39 sign-off, 16/16 and 8/8 browser checks. The Portfolio check was updated to the new "forecast … budget + … contingency" wording.
 
+### 2.58 Every document on Setjeka's letterhead (2026-11-15)
+
+The user asked for Setjeka's own report template ("SETJEKA GROUP Report Template.docx", in 02 Client Inputs/Company Documents) to be used across the app. Every PDF the platform writes now uses it.
+
+**What the template is.** One full-page picture placed behind the text:
+- the logo at the top left;
+- "CONSTRUCTION PROJECT MANAGEMENT" at the top right;
+- a pale green rule (#ACC697) running through both.
+
+The logo's green is #0B3824. The bottom edge of the picture falls off the page in Word, so its footer can't be read; see "Things to know".
+
+**How it's drawn (`backend/src/common/letterhead.ts`).**
+- Two pieces cut from the template (`backend/assets/letterhead-logo.png`, `letterhead-tagline.png`) plus a vector rule.
+- Each sits at the template's own size and place, so it stays sharp and also fits landscape pages.
+- The body starts below it (`LETTERHEAD_TOP`).
+- A shared footer gives a pale green rule, the document's line and the page number.
+- If the pictures are missing, the rule and the firm's name are drawn as text.
+
+**Documents changed.** Pages are white, as in the template; the old green banners and cream panels are gone.
+- **Project summary and close-out reports:** the letterhead is on every page. The cover is now the report name, the project and the period under the letterhead.
+- **Sign-off certificates:** the certificate page only. The approval stamp on a signed drawing is unchanged, since the drawing keeps its own title block.
+- **Transmittal slips.**
+- **Valuations and payment certificates:** money now uses comma thousands, like the rest of the app.
+- **The punch list:** the list pages only; the drawings with their pins are unchanged.
+- **Markup notes:** the notes pages only.
+- **The Excel report:** the Summary sheet shows the logo and the tagline. Every sheet prints with "SETJEKA GROUP … CONSTRUCTION PROJECT MANAGEMENT" in its page header. The data sheets keep their header row on row 1, so filters and imports still work.
+
+**Not changed.**
+- The PowerPoint progress deck already follows Setjeka's PowerPoint template.
+- Files people upload are left as they are.
+
+**Checked (15 Nov, local).** Each document was generated and its pages viewed: the summary and close-out from Lekki's records, the punch list, a transmittal, a payment certificate and a sign-off certificate.
+
 ## 3. Frontend (Next.js)
 
 ### 3.1 App shell

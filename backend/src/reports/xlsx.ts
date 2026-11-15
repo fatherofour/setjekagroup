@@ -1,8 +1,12 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import ExcelJS from 'exceljs';
 import { OUTCOME_LABEL } from '../signoff/dto/decision.dto.js';
 import type { ReportData } from './report-data.js';
 
-const GREEN = 'FF173A29';
+const GREEN = 'FF0B3824';
+/** Printed pages carry the company's letterhead line (the report template). */
+const PRINT_HEADER = '&L&"Helvetica,Bold"&K0B3824SETJEKA GROUP&R&"Helvetica"&K0B3824CONSTRUCTION PROJECT MANAGEMENT';
 const CREAM = 'FFFAF8F2';
 
 type Col = { header: string; key: string; width: number; type?: 'date' | 'money' | 'int' | 'pct' };
@@ -17,7 +21,7 @@ export async function workbook(d: ReportData): Promise<Buffer> {
   const moneyFmt = `"${cur} "#,##0.00;[Red]-"${cur} "#,##0.00`;
 
   const sheet = (name: string, cols: Col[], rows: Record<string, unknown>[]) => {
-    const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1 }] });
+    const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1 }], headerFooter: { oddHeader: PRINT_HEADER } });
     ws.columns = cols.map((c) => ({ header: c.header, key: c.key, width: c.width }));
     const head = ws.getRow(1);
     head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
@@ -37,7 +41,7 @@ export async function workbook(d: ReportData): Promise<Buffer> {
   };
 
   // Summary sheet first.
-  const s = wb.addWorksheet('Summary');
+  const s = wb.addWorksheet('Summary', { headerFooter: { oddHeader: PRINT_HEADER } });
   s.columns = [{ width: 32 }, { width: 50 }];
   const info: [string, unknown][] = [
     ['Project', d.project.name],
@@ -53,7 +57,16 @@ export async function workbook(d: ReportData): Promise<Buffer> {
     ['Contingency remaining', d.commercial?.contingency.remaining ?? ''],
     ['Generated', d.generatedAt],
   ];
-  s.addRow(['SETJEKA GROUP', '']).font = { bold: true, size: 14, color: { argb: GREEN } };
+  // The letterhead from the company's report template: the logo, and the tagline.
+  const logo = join(process.env.LETTERHEAD_DIR ?? join(process.cwd(), 'assets'), 'letterhead-logo.png');
+  const top = s.addRow(['', 'CONSTRUCTION PROJECT MANAGEMENT']);
+  top.height = 62;
+  top.getCell(2).font = { size: 10, color: { argb: GREEN } };
+  top.getCell(2).alignment = { horizontal: 'right', vertical: 'middle' };
+  top.getCell(2).border = { bottom: { style: 'medium', color: { argb: 'FFACC697' } } };
+  top.getCell(1).border = { bottom: { style: 'medium', color: { argb: 'FFACC697' } } };
+  if (existsSync(logo)) s.addImage(wb.addImage({ buffer: readFileSync(logo) as unknown as ExcelJS.Buffer, extension: 'png' }), { tl: { col: 0.15, row: 0.08 }, ext: { width: 120, height: 76 } });
+  else top.getCell(1).value = 'SETJEKA GROUP';
   s.addRow([]);
   for (const [k, v] of info) {
     const r = s.addRow([k, v]);

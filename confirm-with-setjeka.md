@@ -124,6 +124,7 @@ These were built on the user's go-ahead; the scope is still to confirm (1.1).
 
 ## 5. Known limits to be aware of
 
+- **Every PDF the platform writes now uses Setjeka's report template (15 Nov).** Reports, certificates, transmittals, valuations, payment certificates, the punch list and markup notes all carry the letterhead. **The template's footer can't be read:** the bottom of its picture falls off the page in Word, and the contact details there are cut off. So the documents carry no address, phone or email at the foot. Please send the footer details (or a fresh template) if Setjeka wants them on every page.
 - **Retention and the final valuation are now locked to the completion certificates.** A QS can no longer release them by choice.
 - **Completion certificates can't be withdrawn** once issued.
 - **Granted extensions of time move the contract's completion date, not the programme's activities.**
