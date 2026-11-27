@@ -73,15 +73,39 @@ export class BimService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** Read a model now rather than at the next 15-second check: called when
+   * a model is uploaded, so its progress starts straight away. */
+  kick() {
+    if (process.env.BIM_PROCESSING === 'off') return;
+    setTimeout(() => void this.run(), 200);
+  }
+
   private async process(r: { id: string; documentId: string; storedFilename: string; originalFilename: string; document: { projectId: string } }) {
-    await this.prisma.bimProcessing.create({ data: { revisionId: r.id, status: 'PROCESSING' } });
+    await this.prisma.bimProcessing.create({ data: { revisionId: r.id, status: 'PROCESSING', progress: 2, phase: 'Opening the model' } });
+    // Progress for the upload button (27 Nov): opening 2-5%, shapes measured
+    // by 30%, elements read 30-85%, saved 85-99%, done 100%. Written at most
+    // every 700 ms.
+    let last = 0;
+    const report = (progress: number, phase: string, force = false) => {
+      const now = Date.now();
+      if (!force && now - last < 700) return;
+      last = now;
+      void this.prisma.bimProcessing.update({ where: { revisionId: r.id }, data: { progress: Math.min(99, Math.round(progress)), phase } }).catch(() => undefined);
+    };
     try {
       const path = join(uploadRootDir(), r.storedFilename);
       if (!existsSync(path)) throw new Error('The model file is missing');
       const t0 = Date.now();
-      const out = await extractIfc(new Uint8Array(readFileSync(path)));
+      report(5, 'Measuring the shapes', true);
+      const out = await extractIfc(
+        new Uint8Array(readFileSync(path)),
+        (done, total) => report(30 + (55 * done) / Math.max(total, 1), 'Reading the elements'),
+        () => report(30, 'Reading the elements', true),
+      );
+      report(85, 'Saving the elements', true);
       await this.prisma.bimElement.deleteMany({ where: { revisionId: r.id } });
       for (let i = 0; i < out.elements.length; i += 500) {
+        report(85 + (14 * i) / Math.max(out.elements.length, 1), 'Saving the elements');
         await this.prisma.bimElement.createMany({
           data: out.elements.slice(i, i + 500).map((e) => ({
             projectId: r.document.projectId,
@@ -107,7 +131,7 @@ export class BimService implements OnModuleInit, OnModuleDestroy {
           skipDuplicates: true,
         });
       }
-      await this.prisma.bimProcessing.update({ where: { revisionId: r.id }, data: { status: 'DONE', elementCount: out.elements.length, storeys: out.storeys, schema: out.schema, finishedAt: new Date() } });
+      await this.prisma.bimProcessing.update({ where: { revisionId: r.id }, data: { status: 'DONE', progress: 100, phase: null, elementCount: out.elements.length, storeys: out.storeys, schema: out.schema, finishedAt: new Date() } });
       this.log.log(`${r.originalFilename}: ${out.elements.length} elements in ${Date.now() - t0} ms`);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);

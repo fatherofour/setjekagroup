@@ -30,7 +30,9 @@ const QUANTITY_KEYS = ['LengthValue', 'AreaValue', 'VolumeValue', 'CountValue', 
  * property and quantity sets (including those on its type) and its
  * bounding box. Runs on the server so the BIM hub, clash detection, smart
  * views and requirement checks all work from the same element store. */
-export async function extractIfc(bytes: Uint8Array, onProgress?: (done: number, total: number) => void) {
+/** onProgress: the elements read so far of the total. onGeometry: the
+ * model's shapes have been measured (the first, slower part of the read). */
+export async function extractIfc(bytes: Uint8Array, onProgress?: (done: number, total: number) => void, onGeometry?: () => void) {
   const api = new webIfc.IfcAPI();
   await api.Init();
   const model = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: false });
@@ -80,6 +82,7 @@ export async function extractIfc(bytes: Uint8Array, onProgress?: (done: number, 
     };
     walk(tree, null);
 
+    onGeometry?.();
     const out: ExtractedElement[] = [];
     const ids = [...boxes.keys()];
     let n = 0;

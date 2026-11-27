@@ -9,6 +9,7 @@ import type { IfcAPI } from 'web-ifc';
 import { useAuth } from '@/lib/auth-context';
 import { ApiError, apiFetchBlobUrl } from '@/lib/api-client';
 import { Select } from '@/components/ui/Select';
+import { ProgressButton, type Progress } from '@/components/ui/ProgressButton';
 import { cardCls, fmtDay, inputCls, labelCls, memberName, primaryBtn, secondaryBtn, selectCls, type Member } from '@/lib/architect';
 
 interface ModelDoc {
@@ -16,7 +17,15 @@ interface ModelDoc {
   name: string;
   discipline: string | null;
   clientVisible: boolean;
-  revisions: { id: string; revisionNumber: string; originalFilename: string; fileSize: number; uploadedAt: string; uploadedBy: { fullName: string } }[];
+  revisions: {
+    id: string;
+    revisionNumber: string;
+    originalFilename: string;
+    fileSize: number;
+    uploadedAt: string;
+    uploadedBy: { fullName: string };
+    bimProcessing?: { status: string; progress: number; phase: string | null; elementCount: number; error: string | null } | null;
+  }[];
   linkCount: number;
 }
 interface Link {
@@ -64,6 +73,7 @@ export function ModelsPanel({ projectId }: { projectId: string }) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [open, setOpen] = useState<{ id: string; revisionId: string; name: string }[] | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -74,22 +84,65 @@ export function ModelsPanel({ projectId }: { projectId: string }) {
   }, [authedFetch, projectId]);
   useEffect(load, [load]);
 
+  /** Each model in two steps on the button (27 Nov): uploading (0-30%, the
+   * bytes sent), then the server reading it into the BIM hub (30-100%, as
+   * the server reports it: shapes, elements, saving). */
   async function upload(files: FileList | null) {
     if (!files?.length) return;
     setUploading(true);
     setError(null);
-    for (const f of Array.from(files)) {
+    const list = Array.from(files);
+    let failed = false;
+    for (const [i, f] of list.entries()) {
+      const which = list.length > 1 ? `Model ${i + 1} of ${list.length} · ` : '';
       const fd = new FormData();
       fd.append('file', f);
       try {
-        await authedFetch(`/projects/${projectId}/models`, { method: 'POST', formData: fd });
+        setProgress({ phase: 'Uploading', percent: 0, step: [1, 2], detail: `${which}${f.name}` });
+        const doc = await authedFetch<{ id: string }>(`/projects/${projectId}/models`, {
+          method: 'POST',
+          formData: fd,
+          onUploadProgress: (x) => setProgress({ phase: 'Uploading', percent: 30 * x, step: [1, 2], detail: `${which}${f.name} · ${mb(f.size)}` }),
+        });
+        load();
+        // Follow the server reading it, until it is done or has failed.
+        const started = Date.now();
+        for (;;) {
+          await new Promise((r) => setTimeout(r, 1000));
+          const all = await authedFetch<ModelDoc[]>(`/projects/${projectId}/models`).catch(() => null);
+          const p = all?.find((m) => m.id === doc.id)?.revisions[0]?.bimProcessing;
+          if (p?.status === 'DONE') {
+            if (all) setModels(all);
+            setProgress({ phase: 'Done', percent: 100, tone: 'done', detail: `${which}${p.elementCount.toLocaleString('en-GB')} elements read into the BIM hub` });
+            break;
+          }
+          if (p?.status === 'FAILED') {
+            if (all) setModels(all);
+            failed = true;
+            setError(`${f.name} uploaded, but could not be read: ${p.error ?? 'unknown error'}`);
+            setProgress({ phase: 'Reading the model', percent: 30 + 0.7 * p.progress, tone: 'error', detail: `${which}${f.name}` });
+            break;
+          }
+          if (Date.now() - started > 20 * 60 * 1000) {
+            setProgress({ phase: 'Still reading', percent: 99, detail: `${which}it carries on in the background` });
+            break;
+          }
+          setProgress(
+            p
+              ? { phase: p.phase ?? 'Reading the model', percent: 30 + 0.7 * p.progress, step: [2, 2], detail: `${which}${f.name}` }
+              : { phase: 'Waiting its turn', percent: 30, step: [2, 2], detail: `${which}another model is being read first` },
+          );
+        }
       } catch (e) {
+        failed = true;
         setError(err(e, `${f.name} did not upload`));
+        setProgress((p) => ({ phase: p?.phase ?? 'Uploading', percent: p?.percent ?? 0, tone: 'error', detail: f.name }));
       }
     }
     if (fileRef.current) fileRef.current.value = '';
     setUploading(false);
     load();
+    setTimeout(() => setProgress(null), failed ? 6000 : 4000);
   }
 
   function view(ids: string[]) {
@@ -114,9 +167,9 @@ export function ModelsPanel({ projectId }: { projectId: string }) {
           </div>
           {!isClient && (
             <>
-              <button type="button" className={primaryBtn} disabled={uploading} onClick={() => fileRef.current?.click()}>
-                {uploading ? <Loader2 size={14} className="animate-spin" /> : <FileUp size={14} />} Upload IFC
-              </button>
+              <ProgressButton progress={progress} disabled={uploading} onClick={() => fileRef.current?.click()}>
+                <FileUp size={14} /> Upload IFC
+              </ProgressButton>
               <input ref={fileRef} type="file" accept=".ifc" multiple className="hidden" onChange={(e) => upload(e.target.files)} aria-label="Choose IFC models" />
             </>
           )}
@@ -154,11 +207,20 @@ export function ModelsPanel({ projectId }: { projectId: string }) {
                           r && mb(r.fileSize),
                           r && `${r.uploadedBy.fullName}, ${fmtDay(r.uploadedAt)}`,
                           !isClient && `${m.linkCount} links and issues`,
+                          !isClient && r?.bimProcessing?.status === 'DONE' && `${r.bimProcessing.elementCount.toLocaleString('en-GB')} elements`,
                         ]
                           .filter(Boolean)
                           .join(' · ')}
                       </span>
                     </span>
+                    {!isClient && r && r.bimProcessing?.status !== 'DONE' && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${r.bimProcessing?.status === 'FAILED' ? 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300' : 'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200'}`}
+                        title={r.bimProcessing?.error ?? undefined}
+                      >
+                        {r.bimProcessing?.status === 'FAILED' ? 'Could not be read' : r.bimProcessing ? `Reading ${r.bimProcessing.progress}%` : 'Waiting to be read'}
+                      </span>
+                    )}
                     <button type="button" className={secondaryBtn} onClick={() => view([m.id])}>
                       <Box size={14} /> Open
                     </button>

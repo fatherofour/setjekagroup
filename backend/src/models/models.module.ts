@@ -10,6 +10,8 @@ import { RequirePermission } from '../permissions/decorators/require-permission.
 import { PermissionsModule } from '../permissions/permissions.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
+import { BimModule } from '../bim/bim.module.js';
+import { BimService } from '../bim/bim.service.js';
 import { generateStoredName, uploadRootDir } from '../project-documents/upload.util.js';
 import { ModelIssueDto, ModelLinkDto, ModelsService, UploadModelDto } from './models.service.js';
 
@@ -28,7 +30,10 @@ const modelUpload = FileInterceptor('file', {
 @Controller('projects/:projectId/models')
 @UseGuards(JwtAccessGuard, PermissionsGuard)
 export class ModelsController {
-  constructor(private readonly models: ModelsService) {}
+  constructor(
+    private readonly models: ModelsService,
+    private readonly bim: BimService,
+  ) {}
 
   @Get()
   @RequirePermission('DOCUMENTS', 'VIEW')
@@ -39,9 +44,12 @@ export class ModelsController {
   @Post()
   @UseInterceptors(modelUpload)
   @RequirePermission('DOCUMENTS', 'CREATE')
-  upload(@Param('projectId') projectId: string, @Body() dto: UploadModelDto, @CurrentUser() user: JwtPayload, @UploadedFile() file?: Express.Multer.File) {
+  async upload(@Param('projectId') projectId: string, @Body() dto: UploadModelDto, @CurrentUser() user: JwtPayload, @UploadedFile() file?: Express.Multer.File) {
     if (!file) throw new BadRequestException('No file provided');
-    return this.models.upload(projectId, user.sub, dto, file);
+    const out = await this.models.upload(projectId, user.sub, dto, file);
+    // Start reading it now, so the upload button's progress moves at once.
+    this.bim.kick();
+    return out;
   }
 
   @Get(':documentId/links')
@@ -70,7 +78,7 @@ export class ModelsController {
 }
 
 @Module({
-  imports: [ProjectsModule, PermissionsModule, NotificationsModule],
+  imports: [ProjectsModule, PermissionsModule, NotificationsModule, BimModule],
   controllers: [ModelsController],
   providers: [ModelsService],
 })

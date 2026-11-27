@@ -3129,6 +3129,10 @@ model ModelTakeoff {
   format        String
   totalElements Int
   groups        Json
+  /// The file's size and how long the converter took (27 Nov), so the next
+  /// upload's progress bar can estimate the reading step.
+  fileSize      Int?
+  durationMs    Int?
   createdById   String
   createdBy     User           @relation("TakeoffCreatedBy", fields: [createdById], references: [id])
   lines         EstimateLine[]
@@ -4066,6 +4070,9 @@ model BimProcessing {
   storeys      String[]         @default([])
   schema       String?
   error        String?
+  /// How far the reading has got (0-100) and what it is doing (27 Nov).
+  progress     Int              @default(0)
+  phase        String?
   startedAt    DateTime         @default(now())
   finishedAt   DateTime?
 }

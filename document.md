@@ -4293,6 +4293,42 @@ The user found the stage menu in the top bar opening underneath the project card
   - A link, "Open the stage gate", goes to the project's overview, where stage moves are requested.
 - Long stage names no longer break "Stage 4" over two lines.
 
+### 2.60 Upload buttons that show how far a model has got (2026-11-27)
+
+The user uploaded a Revit model to an estimate and was "left in the dark" while it was read. Both model upload buttons now become a progress bar that fills to 100% and names each step (`components/ui/ProgressButton.tsx`).
+
+**Cost from model (Estimates › an estimate › Cost from model › Upload a model).** Three steps:
+1. **Uploading, 0-30%:** the bytes actually sent. `apiFetch` uses XMLHttpRequest when given `onUploadProgress`, since fetch can't report upload progress.
+2. **Reading the model, 30-95%, marked "~":**
+   - The converter (DDC) runs as a black box and doesn't report how far it has got, so this step is an estimate.
+   - It is timed from how long earlier files took per MB. Each take-off now records `fileSize` and `durationMs`, and `GET /estimates/converter-status` returns them as `timings`.
+   - Until there is a history, it uses a rough rule, with Revit the slowest.
+   - It eases towards 95% and slows as it nears it, so it never shows 100% before the converter is done. It also shows "about N s left".
+3. **Measuring the quantities, then Done:** with the element and category count.
+
+**Models (a project › Models › Upload IFC).** Two steps, both real:
+1. **Uploading, 0-30%.**
+2. **Reading into the BIM hub, 30-100%:**
+   - The server now writes `progress` and `phase` on `BimProcessing` while it reads: opening, measuring the shapes, reading the elements (by count), saving.
+   - The button follows them every second. Each model row shows "Reading N%", "Waiting to be read", "Could not be read" or its element count.
+   - An upload now starts the reading at once (`BimService.kick()`), not at the next 15-second check.
+
+**What the button looks like.** The button fills left to right with moving stripes, and its text stays readable over the filled and empty parts. The line under it says "Step 2 of 3" and the file. It ends at "Done 100%", or "Stopped" in red with the error above. Moving stripes stop for people who ask for reduced motion.
+
+**Migration:** `20261127090000_upload_progress`.
+
+**Checked (27 Nov, local, throwaway admin).**
+- **Models:** 5 of 5. It passed through uploading, saving and done, and the row shows the element count.
+- **Cost from model:** 4 of 4, against a stand-in converter that takes 8 seconds. The upload went from 0 to 30%, the reading step showed "~" from 38% to 89%, the percentage only went up, and it ended at "Done: 42 elements in 2 categories".
+- **No converter running:** the button stops at "Stopped" with the message.
+
+**How an estimate is costed from a model (as explained to the user).**
+1. Upload the model (IFC, Revit, DWG, DGN or DXF) on the estimate's Cost from model tab. It is measured by element type: wall areas, slab and column volumes, door and window counts.
+2. Match each element type to a work item; types whose model keywords match are suggested.
+3. Choose the basis (area, volume, length or count) and a factor.
+4. "Add N lines to the estimate". Each work item's build-up prices materials and labour at the estimate's region rates.
+5. The total shows at the top: works, excluding VAT, including VAT, and per m² once the floor area is set.
+
 ## 3. Frontend (Next.js)
 
 ### 3.1 App shell

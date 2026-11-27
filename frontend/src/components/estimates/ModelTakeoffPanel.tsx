@@ -9,6 +9,7 @@ import { cardClass, inputClass, primaryButton, secondaryButton } from '@/lib/sta
 import { TAKEOFF_BASIS_LABEL, formatQty, type TakeoffBasis, type WorkItem } from '@/lib/commercial';
 import { SearchPicker } from '@/components/costs/SearchPicker';
 import { formatDate } from '@/lib/dates';
+import { ProgressButton, type Progress } from '@/components/ui/ProgressButton';
 
 interface Suggestion {
   id: string;
@@ -56,6 +57,28 @@ interface RowChoice {
   factor: string;
 }
 
+interface ConverterStatus {
+  reachable: boolean;
+  error: string | null;
+  timings?: { format: string; bytes: number; ms: number }[];
+}
+
+/** How long the converter should take on this file, from how long earlier
+ * files took (per MB, same format first), or a rough rule until there are
+ * some: Revit is the slowest to export. */
+function expectedMs(file: File, timings: ConverterStatus['timings']) {
+  const ext = (file.name.split('.').pop() ?? '').toLowerCase();
+  const mb = Math.max(file.size / 1048576, 0.5);
+  const rate = (rows: NonNullable<ConverterStatus['timings']>) => {
+    const r = rows.map((t) => t.ms / Math.max(t.bytes / 1048576, 0.5)).sort((a, b) => a - b);
+    return r.length ? r[Math.floor(r.length / 2)] : null;
+  };
+  const same = rate((timings ?? []).filter((t) => t.format === ext));
+  const any = rate(timings ?? []);
+  const rough = ext === 'rvt' || ext === 'rfa' ? 4000 : ext === 'dxf' ? 400 : 1500;
+  return Math.max(4000, 3000 + mb * (same ?? any ?? rough));
+}
+
 const QTY: Record<TakeoffBasis, keyof Pick<TakeoffItem, 'area_m2' | 'volume_m3' | 'length_m' | 'count'>> = { AREA: 'area_m2', VOLUME: 'volume_m3', LENGTH: 'length_m', COUNT: 'count' };
 const BASIS_OPTIONS = (Object.keys(TAKEOFF_BASIS_LABEL) as TakeoffBasis[]).map((b) => ({ value: b, label: TAKEOFF_BASIS_LABEL[b] }));
 
@@ -65,7 +88,8 @@ const BASIS_OPTIONS = (Object.keys(TAKEOFF_BASIS_LABEL) as TakeoffBasis[]).map((
 export function ModelTakeoffPanel({ estimateId, takeoffs, readOnly, onChanged }: { estimateId: string; takeoffs: TakeoffSummary[]; readOnly: boolean; onChanged: () => void }) {
   const { authedFetch } = useAuth();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [status, setStatus] = useState<{ reachable: boolean; error: string | null } | null>(null);
+  const [status, setStatus] = useState<ConverterStatus | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [workItems, setWorkItems] = useState<WorkItem[]>([]);
   const [open, setOpen] = useState<Takeoff | null>(null);
   const [choices, setChoices] = useState<Record<string, RowChoice>>({});
@@ -74,7 +98,7 @@ export function ModelTakeoffPanel({ estimateId, takeoffs, readOnly, onChanged }:
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    authedFetch<{ reachable: boolean; error: string | null }>('/estimates/converter-status').then(setStatus).catch(() => setStatus({ reachable: false, error: 'Could not check the converter' }));
+    authedFetch<ConverterStatus>('/estimates/converter-status').then(setStatus).catch(() => setStatus({ reachable: false, error: 'Could not check the converter' }));
     authedFetch<WorkItem[]>('/work-items').then(setWorkItems).catch(() => {});
   }, [authedFetch]);
 
@@ -101,19 +125,53 @@ export function ModelTakeoffPanel({ estimateId, takeoffs, readOnly, onChanged }:
     }
   }
 
+  /** Three steps on the button (27 Nov): uploading (0-30%, the bytes sent,
+   * exact), the converter reading the model (30-95%, timed from earlier
+   * files, since the converter can't say how far it has got), then
+   * measuring the quantities (95-100%). */
   async function upload(file: File) {
     setBusy('upload');
     setError(null);
     setMessage(null);
+    const size = `${(file.size / 1048576).toFixed(1)} MB`;
+    setProgress({ phase: 'Uploading', percent: 0, step: [1, 3], detail: `${file.name} · ${size}` });
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const startReading = () => {
+      if (timer) return;
+      const t0 = Date.now();
+      const expected = expectedMs(file, status?.timings);
+      timer = setInterval(() => {
+        // Eases towards 95% and slows as it nears it, so a slow model never
+        // shows 100% before it is done.
+        const f = 1 - Math.exp(-(Date.now() - t0) / (expected / 2.2));
+        setProgress({ phase: 'Reading the model', percent: 30 + 65 * f, step: [2, 3], estimate: true, detail: `${file.name} · about ${Math.max(1, Math.round((expected - (Date.now() - t0)) / 1000))} s left` });
+      }, 400);
+    };
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const t = await authedFetch<Takeoff>(`/estimates/${estimateId}/takeoffs`, { method: 'POST', formData: fd });
+      const t = await authedFetch<Takeoff>(`/estimates/${estimateId}/takeoffs`, {
+        method: 'POST',
+        formData: fd,
+        onUploadProgress: (f) => {
+          if (f >= 1) startReading();
+          else setProgress({ phase: 'Uploading', percent: 30 * f, step: [1, 3], detail: `${file.name} · ${size}` });
+        },
+      });
+      if (timer) clearInterval(timer);
+      setProgress({ phase: 'Measuring the quantities', percent: 98, step: [3, 3], detail: file.name });
       openTakeoff(t);
       onChanged();
+      const groups = t.groups.length;
+      setProgress({ phase: 'Done', percent: 100, tone: 'done', detail: `${t.totalElements.toLocaleString('en-GB')} elements in ${groups} categor${groups === 1 ? 'y' : 'ies'}` });
+      setTimeout(() => setProgress(null), 4000);
     } catch (err) {
+      if (timer) clearInterval(timer);
       setError(err instanceof ApiError ? err.message : 'The model could not be read.');
+      setProgress((p) => ({ phase: p?.phase ?? 'Uploading', percent: p?.percent ?? 0, tone: 'error', detail: 'See the message above' }));
+      setTimeout(() => setProgress(null), 5000);
     } finally {
+      if (timer) clearInterval(timer);
       setBusy(null);
       if (fileRef.current) fileRef.current.value = '';
     }
@@ -175,10 +233,10 @@ export function ModelTakeoffPanel({ estimateId, takeoffs, readOnly, onChanged }:
           {!readOnly && (
             <>
               <input ref={fileRef} type="file" accept=".ifc,.rvt,.rfa,.dwg,.dgn,.dxf" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} aria-label="Model file" />
-              <button type="button" disabled={busy === 'upload'} onClick={() => fileRef.current?.click()} className={primaryButton}>
+              <ProgressButton progress={progress} disabled={busy === 'upload'} onClick={() => fileRef.current?.click()}>
                 <FileUp size={14} />
-                {busy === 'upload' ? 'Reading the model…' : 'Upload a model'}
-              </button>
+                Upload a model
+              </ProgressButton>
             </>
           )}
         </div>

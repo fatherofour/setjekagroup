@@ -294,8 +294,20 @@ export class EstimatesService {
 
   // ---- BIM / CAD takeoff ---------------------------------------------------
 
-  converterStatus() {
-    return this.converter.status();
+  /** Whether the converter is up, and how long recent conversions took
+   * (file size and time), so the upload button can estimate the reading
+   * step: the converter itself doesn't report progress. */
+  async converterStatus() {
+    const [status, timings] = await Promise.all([
+      this.converter.status(),
+      this.prisma.modelTakeoff.findMany({
+        where: { fileSize: { not: null }, durationMs: { not: null } },
+        select: { format: true, fileSize: true, durationMs: true },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+      }),
+    ]);
+    return { ...status, timings: timings.map((t) => ({ format: t.format, bytes: t.fileSize!, ms: t.durationMs! })) };
   }
 
   async uploadModel(id: string, userId: string, file: Express.Multer.File | undefined) {
@@ -304,12 +316,15 @@ export class EstimatesService {
     if (!file) throw new BadRequestException('Choose a model or drawing file');
     const ext = (file.originalname.split('.').pop() ?? '').toLowerCase();
     if (!MODEL_EXTENSIONS.includes(ext)) throw new BadRequestException(`Upload one of: ${MODEL_EXTENSIONS.map((x) => `.${x}`).join(', ')}`);
+    const t0 = Date.now();
     const model = await this.converter.convert(file.originalname, file.buffer);
     const takeoff = await this.prisma.modelTakeoff.create({
       data: {
         estimateId: id,
         fileName: file.originalname,
         format: model.format,
+        fileSize: file.size,
+        durationMs: Date.now() - t0,
         totalElements: model.total_elements,
         groups: model.groups as unknown as Prisma.InputJsonValue,
         createdById: userId,

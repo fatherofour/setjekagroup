@@ -73,7 +73,10 @@ export class ModelsService {
         name: true,
         discipline: true,
         clientVisible: true,
-        revisions: { orderBy: { uploadedAt: 'desc' }, select: { id: true, revisionNumber: true, originalFilename: true, fileSize: true, uploadedAt: true, uploadedBy: { select: { fullName: true } } } },
+        revisions: {
+          orderBy: { uploadedAt: 'desc' },
+          select: { id: true, revisionNumber: true, originalFilename: true, fileSize: true, uploadedAt: true, uploadedBy: { select: { fullName: true } }, bimProcessing: { select: { status: true, progress: true, phase: true, elementCount: true, error: true } } },
+        },
         _count: { select: { modelLinks: true } },
       },
       orderBy: { updatedAt: 'desc' },

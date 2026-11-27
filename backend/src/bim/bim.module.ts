@@ -269,5 +269,6 @@ export class BimController {
   imports: [ProjectsModule, PermissionsModule, NotificationsModule],
   controllers: [BimController],
   providers: [BimService, ClashService, SmartViewsService, RequirementsService, BcfService],
+  exports: [BimService],
 })
 export class BimModule {}

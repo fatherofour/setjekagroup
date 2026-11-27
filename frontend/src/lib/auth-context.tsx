@@ -36,7 +36,7 @@ interface AuthContextValue {
   logout: () => void;
   authedFetch: <T>(
     path: string,
-    options?: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; formData?: FormData },
+    options?: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; formData?: FormData; onUploadProgress?: (fraction: number) => void },
   ) => Promise<T>;
 }
 
@@ -147,7 +147,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const authedFetch = useCallback(
     async <T,>(
       path: string,
-      options: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; formData?: FormData } = {},
+      options: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; formData?: FormData; onUploadProgress?: (fraction: number) => void } = {},
     ): Promise<T> => {
       try {
         return await apiFetch<T>(path, { ...options, accessToken });
