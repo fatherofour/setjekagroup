@@ -31,6 +31,7 @@ import { InvestmentDecisionsService } from './investment-decisions.service.js';
 import { OpportunityDocumentsService } from './opportunity-documents.service.js';
 import { OpportunitiesService } from './opportunities.service.js';
 import { CheckDto, DecideDto, MarkPaidDto, RequestDecisionDto, UploadDocumentDto } from './dto/stage0.dto.js';
+import { SignoffService } from '../signoff/signoff.service.js';
 
 type Payload = Record<string, unknown>;
 
@@ -45,6 +46,7 @@ export class OpportunityStage0Controller {
   constructor(
     private readonly registers: OpportunityRegistersService,
     private readonly decisions: InvestmentDecisionsService,
+    private readonly signoff: SignoffService,
     private readonly documents: OpportunityDocumentsService,
     private readonly opportunities: OpportunitiesService,
   ) {}
@@ -145,7 +147,7 @@ export class OpportunityStage0Controller {
     return this.registers.remove(id, 'milestones', rowId);
   }
 
-  // ---- Investment decision (register Executive) ----
+  // ---- Investment decision: sent to the client, who signs it in the portal (28 Nov 2026) ----
   @Get('decisions')
   listDecisions(@Param('opportunityId') id: string) {
     return this.decisions.findAll(id);
@@ -154,10 +156,15 @@ export class OpportunityStage0Controller {
   requestDecision(@Param('opportunityId') id: string, @Body() dto: RequestDecisionDto, @CurrentUser() u: JwtPayload) {
     return this.decisions.request(id, u.sub, dto.comment);
   }
-  @Post('decisions/:decisionId/decide')
-  decide(@Param('opportunityId') id: string, @Param('decisionId') decisionId: string, @Body() dto: DecideDto, @CurrentUser() u: JwtPayload) {
-    return this.decisions.decide(id, decisionId, u.sub, dto.approve, dto.comment);
+  /** The client's signed investment decision (certificate PDF). */
+  @Get('signed/:recordId')
+  async signedDecision(@Param('opportunityId') id: string, @Param('recordId') recordId: string, @CurrentUser() u: JwtPayload, @Res() res: Response) {
+    const f = await this.signoff.opportunitySignedFile(id, u.sub, recordId);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(f.filename)}"`);
+    createReadStream(f.path).pipe(res);
   }
+
 
   // ---- Per-role sign-offs (stage0.ts) ----
   @Put('checks/:roleKey/:code')

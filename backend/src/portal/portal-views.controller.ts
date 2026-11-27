@@ -1,4 +1,10 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { createReadStream } from 'node:fs';
+import type { Request, Response } from 'express';
+import { InvestmentDecisionsService } from '../opportunities/investment-decisions.service.js';
+import { SignoffService } from '../signoff/signoff.service.js';
+import { requestMeta } from '../signoff/signoff.controller.js';
+import { DecisionDto } from '../signoff/dto/decision.dto.js';
 import { PortalViewsService } from './portal-views.service.js';
 import { ClientProjectsService } from './client-projects.service.js';
 import { VendorQuoteDto } from './dto/vendor-quote.dto.js';
@@ -12,7 +18,26 @@ export class ClientPortalController {
   constructor(
     private readonly views: PortalViewsService,
     private readonly projects: ClientProjectsService,
+    private readonly decisions: InvestmentDecisionsService,
+    private readonly signoff: SignoffService,
   ) {}
+
+  /** The client's investment decision on a development (28 Nov 2026):
+   * Approved, Approved with comments, Rejected or Rejected with comments,
+   * signed. */
+  @Post('opportunities/:id/decision')
+  async decide(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() dto: DecisionDto, @Req() req: Request) {
+    await this.decisions.clientDecide(id, user.sub, dto, requestMeta(req));
+    return this.views.clientOpportunity(user.sub, id);
+  }
+
+  @Get('opportunities/:id/signed/:recordId')
+  async signedDecision(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Param('recordId') recordId: string, @Res() res: Response) {
+    const f = await this.signoff.opportunitySignedFile(id, user.sub, recordId);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(f.filename)}"`);
+    createReadStream(f.path).pipe(res);
+  }
 
   @Get('projects')
   myProjects(@CurrentUser() user: JwtPayload) {

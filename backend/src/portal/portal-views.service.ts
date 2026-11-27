@@ -40,6 +40,7 @@ export class PortalViewsService {
         stage: true,
         updatedAt: true,
         convertedProject: { select: { id: true, name: true, projectCode: true } },
+        decisions: { where: { status: 'PENDING' }, select: { id: true, createdAt: true } },
         sites: { where: { status: 'SELECTED' }, select: { name: true, address: true } },
       },
       orderBy: { createdAt: 'desc' },
@@ -80,6 +81,11 @@ export class PortalViewsService {
         },
         businessCases: { where: { isPreferred: true } },
         milestones: { select: { id: true, name: true, baselineDate: true, targetDate: true, actualDate: true }, orderBy: { sortOrder: 'asc' } },
+        // No snapshot: it carries Setjeka's consultant fees.
+        decisions: {
+          select: { id: true, status: true, outcome: true, requestComment: true, createdAt: true, decidedAt: true, decisionComment: true, approvalRecordId: true, requestedBy: { select: { fullName: true } }, decidedBy: { select: { fullName: true } } },
+          orderBy: { createdAt: 'desc' },
+        },
       },
     });
     if (!opportunity) throw new NotFoundException('Opportunity not found');

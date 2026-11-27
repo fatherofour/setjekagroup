@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { CheckCircle2, FileSignature, Loader2, X, XCircle } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { ApiError } from '@/lib/api-client';
-import { OUTCOMES, dueLabel, dueTone, openSignedCopy, type ApprovalOutcome, type ApprovalRecord, type SignatureInput } from '@/lib/signoff';
+import { OUTCOMES, dueLabel, dueTone, openSignedCopy, openSignedPath, type ApprovalOutcome, type ApprovalRecord, type SignatureInput } from '@/lib/signoff';
 import { SignaturePad } from './SignaturePad';
 
 /** Decide and sign one item: a Stage 1 document, a variation, a stage move
@@ -24,7 +24,9 @@ export function DecisionDialog({
   children,
   onClose,
   onDecided,
+  recordAfter,
 }: {
+  /** The project; empty for an opportunity, with recordAfter given. */
   projectId: string;
   title: string;
   context?: string;
@@ -40,6 +42,10 @@ export function DecisionDialog({
   children?: ReactNode;
   onClose: () => void;
   onDecided: () => void;
+  /** For a sign-off that isn't a project's (the client's investment
+   * decision): takes the endpoint's answer, returns the signed record and
+   * the path of its signed copy. */
+  recordAfter?: (response: unknown) => { record: ApprovalRecord; signedPath: string } | null;
 }) {
   const { authedFetch, accessToken, user } = useAuth();
   const [outcome, setOutcome] = useState<ApprovalOutcome | null>(null);
@@ -51,6 +57,7 @@ export function DecisionDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [record, setRecord] = useState<ApprovalRecord | null>(null);
+  const [signedPath, setSignedPath] = useState<string | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
@@ -68,9 +75,15 @@ export function DecisionDialog({
     setBusy(true);
     setError(null);
     try {
-      await authedFetch(endpoint, { method, body: { ...extraBody, outcome, comment: comment.trim() || undefined, signature, signedName: signedName.trim() } });
-      const records = await authedFetch<ApprovalRecord[]>(`/projects/${projectId}/approval-records?subjectId=${subjectId}`).catch(() => [] as ApprovalRecord[]);
-      setRecord(records[0] ?? null);
+      const response = await authedFetch<unknown>(endpoint, { method, body: { ...extraBody, outcome, comment: comment.trim() || undefined, signature, signedName: signedName.trim() } });
+      if (recordAfter) {
+        const found = recordAfter(response);
+        setRecord(found?.record ?? null);
+        setSignedPath(found?.signedPath ?? null);
+      } else {
+        const records = await authedFetch<ApprovalRecord[]>(`/projects/${projectId}/approval-records?subjectId=${subjectId}`).catch(() => [] as ApprovalRecord[]);
+        setRecord(records[0] ?? null);
+      }
       onDecided();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Your decision could not be saved. Check your connection and try again.');
@@ -102,7 +115,7 @@ export function DecisionDialog({
               Recorded as <strong>{OUTCOMES.find((o) => o.value === record.outcome)?.label}</strong>, signed by {record.signerName}.
             </p>
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => openSignedCopy(projectId, record.id, accessToken)} className="inline-flex h-11 items-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 sm:h-9">
+              <button type="button" onClick={() => (signedPath ? openSignedPath(signedPath, accessToken) : openSignedCopy(projectId, record.id, accessToken))} className="inline-flex h-11 items-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 sm:h-9">
                 <FileSignature size={15} /> Open the signed copy
               </button>
               <button type="button" onClick={onClose} className="h-11 rounded-lg border border-slate-300 px-4 text-sm text-slate-700 hover:bg-slate-50 sm:h-9 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">

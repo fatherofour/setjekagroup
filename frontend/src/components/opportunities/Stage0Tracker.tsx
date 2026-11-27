@@ -18,7 +18,7 @@ interface Props {
 }
 
 /** PROCSA Stage 0 — Project Initiation & Briefing, for every role at this
- * stage: the Development Manager's 0.1–0.8, the Executive's decisions (from
+ * stage: the Development Manager's 0.1–0.8, Setjeka's and the client's decisions (from
  * the register's DEV rows) and the client's confirmation of the vision.
  * Items tick themselves from the evidence on file; staff can sign off the
  * rest by hand (the client's own item only the client can confirm). */
@@ -73,7 +73,7 @@ export function Stage0Tracker({ opportunityId, readiness, converted, busy, onGoT
                 const Icon = item.done ? CheckCircle2 : item.required ? CircleAlert : Circle;
                 const tone = item.done ? 'text-emerald-600 dark:text-emerald-400' : item.required ? 'text-amber-500' : 'text-slate-300 dark:text-slate-600';
                 const key = `${role.key}:${item.code}`;
-                const canSign = !converted && role.key !== 'CLIENT' && item.source !== 'auto';
+                const canSign = !converted && role.key !== 'CLIENT' && item.manual !== false && item.source !== 'auto';
                 return (
                   <li key={item.code}>
                     <div className="flex items-start gap-2.5 rounded-md px-2 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/40">

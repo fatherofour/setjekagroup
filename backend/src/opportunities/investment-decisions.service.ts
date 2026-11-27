@@ -1,23 +1,31 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { isExecutive } from '../auth/executive.js';
 import { computeViability } from '../inception/viability.js';
-import { markMilestone } from './milestones.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { SignoffService, type RequestMeta } from '../signoff/signoff.service.js';
+import { OUTCOME_LABEL, isApproval, resolveOutcome, type DecisionDto } from '../signoff/dto/decision.dto.js';
+import { formatDay } from '../common/dates.js';
 
 const INCLUDE = {
   requestedBy: { select: { id: true, fullName: true } },
   decidedBy: { select: { id: true, fullName: true } },
 } as const;
 
-/** The Executive's go / no-go on an opportunity (register DEV rows list an
- * Executive alongside the Development Manager). Requested by the DM with
- * the business case on file; decided by an Executive who isn't the
- * requester. Approval is the only route to APPROVED; a rejection sends it
- * back to evaluation with the Executive's reasons. */
+/** The investment decision on an opportunity (28 Nov 2026, the user's rule):
+ * Setjeka sends it to the client, and the client decides and signs it in
+ * their portal: Approved, Approved with comments, Rejected or Rejected with
+ * comments, with a signed certificate. Once the client has approved, any
+ * Setjeka staff member moves the opportunity to Approved (whoever sent it)
+ * and then converts it into a project. Before 28 Nov a second Setjeka
+ * Executive made this decision. */
 @Injectable()
 export class InvestmentDecisionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+    private readonly signoff: SignoffService,
+  ) {}
 
   findAll(opportunityId: string) {
     return this.prisma.investmentDecision.findMany({ where: { opportunityId }, include: INCLUDE, orderBy: { createdAt: 'desc' } });
@@ -42,7 +50,12 @@ export class InvestmentDecisionsService {
     const missing = [!o.clientId && 'a client', !o.needAndDesirability?.trim() && 'the need and desirability (0.1)', !o.businessCases.length && 'a preferred first business case (0.2)'].filter(Boolean);
     if (missing.length) throw new BadRequestException(`Before asking for a decision, add ${missing.join(', ')}`);
     if (await this.prisma.investmentDecision.count({ where: { opportunityId, status: 'PENDING' } })) {
-      throw new BadRequestException('A decision is already pending');
+      throw new BadRequestException("The client's decision is already pending");
+    }
+    // The client signs it in the portal, so someone there must have a login.
+    const signers = await this.prisma.user.findMany({ where: { clientId: o.clientId!, status: 'ACTIVE' }, select: { id: true } });
+    if (!signers.length) {
+      throw new BadRequestException(`${o.client?.name ?? 'The client'} has no portal login yet. Give them portal access (Clients › ${o.client?.name ?? 'the client'} › Portal access) so they can sign the decision.`);
     }
 
     // What the Executive is deciding on, kept with the decision.
@@ -70,40 +83,92 @@ export class InvestmentDecisionsService {
         ? [
             this.prisma.opportunity.update({ where: { id: opportunityId }, data: { stage: 'UNDER_EVALUATION' } }),
             this.prisma.opportunityStageHistory.create({
-              data: { opportunityId, previousStage: o.stage, newStage: 'UNDER_EVALUATION', changedById: userId, comment: 'Put to an investment decision' },
+              data: { opportunityId, previousStage: o.stage, newStage: 'UNDER_EVALUATION', changedById: userId, comment: "Sent to the client for the investment decision" },
             }),
           ]
         : []),
     ]);
+    for (const u of signers) {
+      await this.notifications.notify({
+        userId: u.id,
+        projectId: null,
+        opportunityId,
+        type: 'DOCUMENT_APPROVAL_REQUESTED',
+        entityType: 'OPPORTUNITY',
+        entityId: opportunityId,
+        message: `Setjeka asks for your investment decision on ${o.name}: approve or reject taking it forward.`,
+        link: `/portal/opportunities/${opportunityId}`,
+        collapse: true,
+      });
+    }
     return this.findAll(opportunityId);
   }
 
-  async decide(opportunityId: string, decisionId: string, userId: string, approve: boolean, comment?: string) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true, accountType: true } });
-    if (!isExecutive(user)) throw new ForbiddenException('Only an Executive (a Setjeka manager) can make the investment decision');
-    const decision = await this.prisma.investmentDecision.findFirst({ where: { id: decisionId, opportunityId } });
-    if (!decision) throw new NotFoundException('Decision not found');
-    if (decision.status !== 'PENDING') throw new BadRequestException('This decision has already been made');
-    if (decision.requestedById === userId) throw new ForbiddenException('The investment decision must be made by someone other than the person who asked for it');
-    if (!approve && !comment?.trim()) throw new BadRequestException('Give the reasons when declining');
+  /** The client's decision, signed in the portal. Only a login of the
+   * opportunity's own client. Approving doesn't move the stage: Setjeka
+   * does that next (moveToApproved). */
+  async clientDecide(opportunityId: string, userId: string, dto: DecisionDto, meta: RequestMeta) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { clientId: true, accountType: true, status: true } });
+    const o = await this.prisma.opportunity.findUnique({
+      where: { id: opportunityId },
+      include: { client: { select: { name: true } }, sites: { where: { status: 'SELECTED' }, select: { name: true } }, businessCases: { where: { isPreferred: true } } },
+    });
+    if (!o || !user?.clientId || user.clientId !== o.clientId) throw new NotFoundException('Opportunity not found');
+    if (user.accountType !== 'EXTERNAL') throw new ForbiddenException('The client makes the investment decision');
+    const decision = await this.prisma.investmentDecision.findFirst({ where: { opportunityId, status: 'PENDING' }, include: INCLUDE, orderBy: { createdAt: 'desc' } });
+    if (!decision) throw new BadRequestException('There is no investment decision waiting for you');
+    const { outcome, comment } = resolveOutcome(dto);
 
-    const opportunity = await this.prisma.opportunity.findUniqueOrThrow({ where: { id: opportunityId } });
+    const bc = o.businessCases[0];
+    const viability = bc ? computeViability(bc) : null;
+    const record = await this.signoff.sign({
+      opportunityId,
+      subject: 'INVESTMENT_DECISION',
+      subjectId: decision.id,
+      title: `Investment decision: ${o.name}`,
+      kind: 'Investment decision',
+      outcome,
+      comment,
+      signature: dto.signature,
+      signedName: dto.signedName,
+      requireName: true,
+      signerId: userId,
+      meta,
+      facts: [
+        ['Development', o.name],
+        ['Client', o.client?.name ?? '-'],
+        ['Site', o.sites[0]?.name ?? 'Not selected yet'],
+        ['Business case', bc ? `${bc.name}${viability?.profitOnCostPct != null ? `, ${viability.profitOnCostPct.toFixed(1)}% profit on cost` : ''}` : '-'],
+        ['Decision asked for', `${formatDay(decision.createdAt)} by ${decision.requestedBy.fullName} (Setjeka)`],
+        ['The question', 'Take this development forward into Stage 1 (Inception)?'],
+      ],
+    });
     const now = new Date();
-    await this.prisma.$transaction([
-      this.prisma.investmentDecision.update({
-        where: { id: decisionId },
-        data: { status: approve ? 'APPROVED' : 'REJECTED', decidedById: userId, decidedAt: now, decisionComment: comment?.trim() || null },
-      }),
-      ...(approve
-        ? [
-            this.prisma.opportunity.update({ where: { id: opportunityId }, data: { stage: 'APPROVED' } }),
-            this.prisma.opportunityStageHistory.create({
-              data: { opportunityId, previousStage: opportunity.stage, newStage: 'APPROVED', changedById: userId, comment: comment?.trim() || 'Investment decision approved' },
-            }),
-          ]
-        : []),
-    ]);
-    if (approve) await markMilestone(this.prisma, { opportunityId }, 'INVESTMENT_DECISION', now);
+    await this.prisma.investmentDecision.update({
+      where: { id: decision.id },
+      data: { status: isApproval(outcome) ? 'APPROVED' : 'REJECTED', outcome, decidedById: userId, decidedAt: now, decisionComment: comment ?? null, approvalRecordId: record.id },
+    });
+    // Tell whoever asked, and the opportunity's owner.
+    const told = new Set([decision.requestedById, o.ownerId].filter((x): x is string => Boolean(x)));
+    for (const id of told) {
+      await this.notifications.notify({
+        userId: id,
+        projectId: null,
+        opportunityId,
+        type: 'DOCUMENT_APPROVAL_DECIDED',
+        entityType: 'OPPORTUNITY',
+        entityId: opportunityId,
+        message: `${o.client?.name ?? 'The client'}: ${OUTCOME_LABEL[outcome].toLowerCase()} on the investment decision for ${o.name}${isApproval(outcome) ? '. Move it to Approved to create the project.' : '.'}`,
+      });
+    }
     return this.findAll(opportunityId);
   }
+
+  /** The latest decision, if the client approved it: what lets Setjeka move
+   * the opportunity to Approved. */
+  async clientApproval(opportunityId: string) {
+    const latest = await this.prisma.investmentDecision.findFirst({ where: { opportunityId }, orderBy: { createdAt: 'desc' }, include: INCLUDE });
+    return latest?.status === 'APPROVED' ? latest : null;
+  }
+
 }

@@ -2101,6 +2101,7 @@ model Opportunity {
   romEstimates        RomEstimate[]
 
   @@index([clientId])
+  approvalRecords     ApprovalRecord[]
 }
 
 // PROCSA Stage 0.1-0.3 / Register PRJ "Project team directory" (clients):
@@ -2342,7 +2343,12 @@ model InvestmentDecision {
   decidedBy       User?                    @relation("DecisionDecidedBy", fields: [decidedById], references: [id])
   decisionComment String?
   decidedAt       DateTime?
-  // What the Executive saw: business case, site, vision, approvals.
+  // The client's answer and signed record (28 Nov 2026: the client makes
+  // the investment decision; Setjeka then moves it to Approved).
+  outcome          ApprovalOutcome?
+  approvalRecordId String?
+  // What the client was asked to decide on: business case, site, vision,
+  // approvals.
   snapshot        Json?
   createdAt       DateTime                 @default(now())
 
@@ -3480,6 +3486,8 @@ enum ApprovalSubject {
   PAYMENT_CERTIFICATE
   // The client's sign-off of the certificate of completion (7 Nov 2026).
   PROJECT_COMPLETION
+  // The client's investment decision on an opportunity (28 Nov 2026).
+  INVESTMENT_DECISION
 }
 
 enum DocumentApprovalStatus {
@@ -3494,8 +3502,13 @@ enum DocumentApprovalStatus {
 // Never edited after it's written.
 model ApprovalRecord {
   id                String          @id @default(uuid())
-  projectId         String
-  project           Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  // A project's sign-off; or, before there is a project, an opportunity's
+  // (the client's investment decision, 28 Nov 2026). The opportunity's
+  // record gets the project too once it is converted.
+  projectId         String?
+  project           Project?        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  opportunityId     String?
+  opportunity       Opportunity?    @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
   subject           ApprovalSubject
   subjectId         String
   // What was decided, as it read at the time, e.g. "Project brief (v2)".
@@ -3518,6 +3531,7 @@ model ApprovalRecord {
   signedSha256      String?
 
   @@index([projectId])
+  @@index([opportunityId])
   @@index([subject, subjectId])
 }
 

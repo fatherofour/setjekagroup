@@ -20,7 +20,8 @@ export interface Stage0Facts {
   completedResearch: number;
   appointments: number;
   payments: { status: string; approvedById: string | null }[];
-  approvedDecisionAt: Date | null;
+  /** The client's approval of the latest investment decision. */
+  clientDecision: { at: Date; by: string } | null;
   checks: { roleKey: string; code: string; note: string | null; doneAt: Date; doneBy: { fullName: string } }[];
 }
 
@@ -34,6 +35,8 @@ interface Item {
   rule: Rule;
   // Required for conversion into a project.
   required?: boolean;
+  /** Only the real step ticks it: no manual sign-off (28 Nov 2026). */
+  noManual?: boolean;
   // Which tab of the opportunity screen does this work happen on.
   tab: string;
 }
@@ -58,7 +61,8 @@ const rules: Record<string, Rule> = {
     if (live.length === 0 || live.some((p) => p.status !== 'PAID')) return null;
     return `All ${live.length} creditor payment(s) processed`;
   },
-  decision: (f) => (f.approvedDecisionAt ? `Approved ${formatDay(f.approvedDecisionAt)}` : null),
+  decision: (f) => (f.clientDecision ? `Approved by ${f.clientDecision.by}, ${formatDay(f.clientDecision.at)}` : null),
+  movedToApproved: (f) => (f.stage === 'APPROVED' || f.stage === 'CONVERTED' ? 'Moved to Approved' : null),
   paymentsApproved: (f) => {
     const live = f.payments.filter((p) => p.status !== 'REJECTED');
     if (live.length === 0 || live.some((p) => !p.approvedById)) return null;
@@ -95,7 +99,7 @@ export const STAGE0_ROLES: { key: string; label: string; source: string; items: 
     label: 'Executive',
     source: 'Register DEV pipeline & approvals',
     items: [
-      { code: 'E.1', text: 'Approve the investment decision to take the development forward', rule: rules.decision, tab: 'overview', required: true },
+      { code: 'E.1', text: 'Move the development to Approved once the client has approved the investment decision', rule: rules.movedToApproved, tab: 'overview', required: true, noManual: true },
       { code: 'E.2', text: 'Approve Stage 0 payments to creditors', rule: rules.paymentsApproved, tab: 'payments' },
     ],
   },
@@ -103,7 +107,10 @@ export const STAGE0_ROLES: { key: string; label: string; source: string; items: 
     key: 'CLIENT',
     label: 'Client',
     source: 'PROCSA 0.3',
-    items: [{ code: 'C.1', text: 'Confirm the development vision', rule: rules.clientConfirmed, tab: 'client' }],
+    items: [
+      { code: 'C.1', text: 'Confirm the development vision', rule: rules.clientConfirmed, tab: 'client' },
+      { code: 'C.2', text: 'Approve the investment decision to take the development forward (signed in the portal)', rule: rules.decision, tab: 'overview', required: true },
+    ],
   },
 ];
 
@@ -120,6 +127,7 @@ export function evaluateStage0(f: Stage0Facts) {
         text: item.text,
         tab: item.tab,
         required: Boolean(item.required),
+        manual: !item.noManual && role.key !== 'CLIENT',
         done: Boolean(evidence) || Boolean(manual),
         source: evidence ? ('auto' as const) : manual ? ('manual' as const) : null,
         evidence,
@@ -132,11 +140,11 @@ export function evaluateStage0(f: Stage0Facts) {
   const blockers: string[] = [];
   if (!f.hasClient) blockers.push('Client captured');
   if (!f.selectedSite) blockers.push('Site selected');
-  if (f.stage !== 'APPROVED') blockers.push('Investment decision approved by an Executive');
+  if (f.stage !== 'APPROVED') blockers.push(f.clientDecision ? 'Moved to Approved by Setjeka' : 'Investment decision approved by the client');
   const items = roles.flatMap((r) => r.items);
   return { roles, blockers, canConvert: blockers.length === 0, done: items.filter((i) => i.done).length, total: items.length };
 }
 
 export function isValidStage0Item(roleKey: string, code: string) {
-  return STAGE0_ROLES.some((r) => r.key === roleKey && r.items.some((i) => i.code === code));
+  return STAGE0_ROLES.some((r) => r.key === roleKey && r.key !== 'CLIENT' && r.items.some((i) => i.code === code && !i.noManual));
 }

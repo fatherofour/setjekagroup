@@ -87,6 +87,8 @@ export interface Stage0Item {
   required: boolean;
   done: boolean;
   source: 'auto' | 'manual' | null;
+  /** False where only the real step ticks it (28 Nov 2026). */
+  manual?: boolean;
   evidence: string | null;
   manualCheck: { doneBy: string; doneAt: string; note: string | null } | null;
 }

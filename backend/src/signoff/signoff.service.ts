@@ -33,7 +33,10 @@ export interface RequestMeta {
 }
 
 export interface SignParams {
-  projectId: string;
+  /** The project signed for; or, before there is one, the opportunity (the
+   * client's investment decision). One of the two. */
+  projectId?: string;
+  opportunityId?: string;
   subject: ApprovalSubject;
   subjectId: string;
   title: string;
@@ -137,10 +140,13 @@ export class SignoffService {
   /** Writes the decision record and its signed document. Call after the
    * decision itself has been validated. */
   async sign(p: SignParams) {
+    if (!p.projectId === !p.opportunityId) throw new Error('Sign for a project or an opportunity');
     const [signer, member, project] = await Promise.all([
-      this.prisma.user.findUniqueOrThrow({ where: { id: p.signerId }, select: { fullName: true, accountType: true } }),
-      this.prisma.projectMember.findFirst({ where: { projectId: p.projectId, userId: p.signerId }, select: { role: true } }),
-      this.prisma.project.findUniqueOrThrow({ where: { id: p.projectId }, select: { name: true, projectCode: true, contractForm: true } }),
+      this.prisma.user.findUniqueOrThrow({ where: { id: p.signerId }, select: { fullName: true, accountType: true, clientId: true } }),
+      p.projectId ? this.prisma.projectMember.findFirst({ where: { projectId: p.projectId, userId: p.signerId }, select: { role: true } }) : null,
+      p.projectId
+        ? this.prisma.project.findUniqueOrThrow({ where: { id: p.projectId }, select: { name: true, projectCode: true, contractForm: true } })
+        : this.prisma.opportunity.findUniqueOrThrow({ where: { id: p.opportunityId! }, select: { name: true } }).then((o) => ({ name: o.name, projectCode: null, contractForm: null })),
     ]);
     const signedName = p.signedName?.trim() || undefined;
     if (p.requireName && signer.accountType === 'EXTERNAL' && !signedName) throw new BadRequestException('Type your full name to sign');
@@ -148,7 +154,7 @@ export class SignoffService {
     const id = randomUUID();
     const signedAt = new Date();
     const roleLabel = (role: string) => (role === 'PROJECT_MANAGER' ? contractTerms(project.contractForm).pmTitle : (ROLE_LABEL[role] ?? role.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())));
-    const signerRole = member ? roleLabel(member.role) : signer.accountType === 'INTERNAL' ? 'Setjeka' : undefined;
+    const signerRole = member ? roleLabel(member.role) : signer.accountType === 'INTERNAL' ? 'Setjeka' : signer.clientId ? 'Client' : undefined;
     const details: SignOffDetails = {
       projectName: project.projectCode ? `${project.name} (${project.projectCode})` : project.name,
       title: p.title,
@@ -177,7 +183,8 @@ export class SignoffService {
     return this.prisma.approvalRecord.create({
       data: {
         id,
-        projectId: p.projectId,
+        projectId: p.projectId ?? null,
+        opportunityId: p.opportunityId ?? null,
         subject: p.subject,
         subjectId: p.subjectId,
         title: p.title,
@@ -203,11 +210,13 @@ export class SignoffService {
    * certificates sit with the rest of the project's documents. */
   async fileInDocuments(recordId: string, folderPath: string[], name: string) {
     const r = await this.prisma.approvalRecord.findUniqueOrThrow({ where: { id: recordId } });
+    if (!r.projectId) throw new Error('This sign-off has no project yet');
+    const projectId = r.projectId;
     if (!r.signedFilename) return null;
     let parentId: string | null = null;
     for (const [i, folderName] of folderPath.entries()) {
-      const existing: { id: string } | null = await this.prisma.documentFolder.findFirst({ where: { projectId: r.projectId, parentId, name: folderName }, select: { id: true } });
-      parentId = (existing ?? (await this.prisma.documentFolder.create({ data: { projectId: r.projectId, parentId, name: folderName, sortOrder: i === 0 ? 900 : 0 }, select: { id: true } }))).id;
+      const existing: { id: string } | null = await this.prisma.documentFolder.findFirst({ where: { projectId: projectId, parentId, name: folderName }, select: { id: true } });
+      parentId = (existing ?? (await this.prisma.documentFolder.create({ data: { projectId: projectId, parentId, name: folderName, sortOrder: i === 0 ? 900 : 0 }, select: { id: true } }))).id;
     }
     const storedFilename = `${randomUUID()}.pdf`;
     const source = join(signoffRootDir('signed'), r.signedFilename);
@@ -216,7 +225,7 @@ export class SignoffService {
     const size = readFileSync(source).length;
     return this.prisma.projectDocument.create({
       data: {
-        projectId: r.projectId,
+        projectId: projectId,
         folderId: parentId,
         name,
         description: `Signed by ${r.signerName} on ${r.signedAt.toLocaleDateString('en-ZA', { timeZone: 'Africa/Johannesburg' })}. Sign-off record ${r.id}.`,
@@ -246,13 +255,13 @@ export class SignoffService {
    * document itself. */
   async verify(id: string) {
     const r = /^[0-9a-f-]{36}$/i.test(id)
-      ? await this.prisma.approvalRecord.findUnique({ where: { id }, include: { project: { select: { name: true, projectCode: true } } } })
+      ? await this.prisma.approvalRecord.findUnique({ where: { id }, include: { project: { select: { name: true, projectCode: true } }, opportunity: { select: { name: true } } } })
       : null;
     if (!r) throw new NotFoundException('No sign-off with this reference');
     return {
       id: r.id,
       title: r.title,
-      project: r.project.projectCode ? `${r.project.name} (${r.project.projectCode})` : r.project.name,
+      project: r.project ? (r.project.projectCode ? `${r.project.name} (${r.project.projectCode})` : r.project.name) : (r.opportunity?.name ?? ''),
       outcome: r.outcome,
       outcomeLabel: OUTCOME_LABEL[r.outcome],
       signerName: r.signerName,
@@ -285,6 +294,23 @@ export class SignoffService {
       orderBy: { signedAt: 'desc' },
       select: { id: true, subject: true, subjectId: true, title: true, outcome: true, comment: true, method: true, signerName: true, signerRole: true, signedAt: true, signedSha256: true },
     });
+  }
+
+  /** The signed copy of an opportunity's sign-off (the investment decision),
+   * for Setjeka staff or the opportunity's own client. */
+  async opportunitySignedFile(opportunityId: string, userId: string, id: string) {
+    const [user, o, r] = await Promise.all([
+      this.prisma.user.findUnique({ where: { id: userId }, select: { role: true, accountType: true, clientId: true } }),
+      this.prisma.opportunity.findUnique({ where: { id: opportunityId }, select: { clientId: true } }),
+      this.prisma.approvalRecord.findFirst({ where: { id, opportunityId } }),
+    ]);
+    const internal = user?.role === 'ADMIN' || user?.accountType === 'INTERNAL';
+    const ownClient = Boolean(user?.clientId && o?.clientId && user.clientId === o.clientId);
+    if (!r?.signedFilename || !(internal || ownClient)) throw new NotFoundException('Signed document not found');
+    const path = join(signoffRootDir('signed'), r.signedFilename);
+    if (!existsSync(path)) throw new NotFoundException('Signed document is missing');
+    const safeTitle = r.title.replace(/[^\w\- ().]+/g, '').slice(0, 80) || 'signed';
+    return { path, filename: `${safeTitle} - ${OUTCOME_LABEL[r.outcome]}.pdf` };
   }
 
   async signedFile(projectId: string, userId: string, id: string) {

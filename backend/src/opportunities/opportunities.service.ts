@@ -4,6 +4,8 @@ import { ProjectsService } from '../projects/projects.service.js';
 import { computeViability } from '../inception/viability.js';
 import { evaluateStage0, isValidStage0Item } from './stage0.js';
 import { markMilestone } from './milestones.js';
+import { SignoffService } from '../signoff/signoff.service.js';
+import { OUTCOME_LABEL } from '../signoff/dto/decision.dto.js';
 import type { CreateOpportunityDto } from './dto/create-opportunity.dto.js';
 import type { UpdateOpportunityDto } from './dto/update-opportunity.dto.js';
 import type { ChangeOpportunityStageDto } from './dto/change-stage.dto.js';
@@ -20,7 +22,7 @@ const OPPORTUNITY_INCLUDE = {
   businessCases: { where: { isPreferred: true } },
   marketResearch: { select: { id: true, status: true } },
   payments: { select: { id: true, status: true, approvedById: true } },
-  decisions: { select: { id: true, status: true, decidedAt: true }, orderBy: { createdAt: 'desc' } },
+  decisions: { select: { id: true, status: true, outcome: true, decidedAt: true, decidedBy: { select: { fullName: true } } }, orderBy: { createdAt: 'desc' } },
   checks: { include: { doneBy: { select: { fullName: true } } } },
 } as const;
 
@@ -54,7 +56,8 @@ function readiness(o: Loaded) {
     completedResearch: o.marketResearch.filter((r) => r.status === 'COMPLETED').length,
     appointments: o.appointments.length,
     payments: o.payments,
-    approvedDecisionAt: o.decisions.find((d) => d.status === 'APPROVED')?.decidedAt ?? null,
+    // The latest decision only: a later one replaces an earlier answer.
+    clientDecision: o.decisions[0]?.status === 'APPROVED' && o.decisions[0].decidedAt ? { at: o.decisions[0].decidedAt, by: o.decisions[0].decidedBy?.fullName ?? 'the client' } : null,
     checks: o.checks,
   });
 }
@@ -64,6 +67,7 @@ export class OpportunitiesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly projectsService: ProjectsService,
+    private readonly signoff: SignoffService,
   ) {}
 
   private load(id: string) {
@@ -141,18 +145,28 @@ export class OpportunitiesService {
     const existing = await this.findOne(id);
     if (existing.stage === 'CONVERTED') throw new BadRequestException('This opportunity has already been converted to a project');
     if (dto.stage === 'CONVERTED') throw new BadRequestException('Use "Move to Inception" to convert an opportunity into a project');
-    if (dto.stage === 'APPROVED') throw new BadRequestException('An opportunity is approved by an Executive’s investment decision, not by changing its stage');
+    // Approved (28 Nov 2026): once the client has approved the investment
+    // decision, any Setjeka staff member moves it here, whoever sent it.
+    const clientApproved = dto.stage === 'APPROVED' ? await this.prisma.investmentDecision.findFirst({ where: { opportunityId: id }, orderBy: { createdAt: 'desc' }, include: { decidedBy: { select: { fullName: true } } } }) : null;
+    if (dto.stage === 'APPROVED' && clientApproved?.status !== 'APPROVED') {
+      throw new BadRequestException("The client approves the investment decision first: send it to them from the Investment decision panel, and they sign it in their portal");
+    }
     if (dto.stage === existing.stage) return existing;
     if (await this.prisma.investmentDecision.count({ where: { opportunityId: id, status: 'PENDING' } })) {
       throw new BadRequestException('An investment decision is pending; wait for the Executive before changing the stage');
     }
 
+    const approvedNote =
+      clientApproved?.outcome && clientApproved.decidedAt
+        ? `Client's investment decision: ${OUTCOME_LABEL[clientApproved.outcome].toLowerCase()} by ${clientApproved.decidedBy?.fullName ?? 'the client'} on ${clientApproved.decidedAt.toLocaleDateString('en-GB', { timeZone: 'Africa/Johannesburg' })}`
+        : null;
     await this.prisma.$transaction([
       this.prisma.opportunity.update({ where: { id }, data: { stage: dto.stage } }),
       this.prisma.opportunityStageHistory.create({
-        data: { opportunityId: id, previousStage: existing.stage, newStage: dto.stage, changedById, comment: dto.comment },
+        data: { opportunityId: id, previousStage: existing.stage, newStage: dto.stage, changedById, comment: [dto.comment?.trim(), approvedNote].filter(Boolean).join(' · ') || null },
       }),
     ]);
+    if (dto.stage === 'APPROVED') await markMilestone(this.prisma, { opportunityId: id }, 'INVESTMENT_DECISION', clientApproved?.decidedAt ?? new Date());
     return this.findOne(id);
   }
 
@@ -332,6 +346,13 @@ export class OpportunitiesService {
     } catch (err) {
       await this.prisma.project.delete({ where: { id: project.id } }).catch(() => undefined);
       throw err;
+    }
+    // The client's signed investment decision goes with it: listed among
+    // the project's sign-offs, and filed in its documents.
+    const signed = await this.prisma.approvalRecord.findMany({ where: { opportunityId: id, projectId: null }, select: { id: true, title: true, outcome: true } });
+    for (const r of signed) {
+      await this.prisma.approvalRecord.update({ where: { id: r.id }, data: { projectId: project.id } });
+      await this.signoff.fileInDocuments(r.id, ['Stage 0', 'Investment decision'], `${r.title} - ${OUTCOME_LABEL[r.outcome]}`).catch(() => undefined);
     }
     return this.findOne(id);
   }

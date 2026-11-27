@@ -27,7 +27,7 @@ const COLUMNS: OpportunityStage[] = ['IDENTIFIED', 'UNDER_EVALUATION', 'APPROVED
 // Stages set by moving a card; the other two are reached by their own steps.
 const MOVABLE: OpportunityStage[] = ['IDENTIFIED', 'UNDER_EVALUATION', 'ON_HOLD', 'REJECTED'];
 const HOW: Partial<Record<OpportunityStage, string>> = {
-  APPROVED: 'An opportunity is approved by an Executive’s investment decision: open it and ask for one.',
+  APPROVED: 'The client approves the investment decision first: open the opportunity and send it to them. Once they have, drop it here.',
   CONVERTED: 'An opportunity becomes a project through “Move to Inception” on the opportunity, once Stage 0 is ready.',
 };
 const ACCENT: Record<OpportunityStage, string> = {
@@ -115,7 +115,9 @@ export function OpportunityBoard({ opportunities, onChanged }: { opportunities: 
     setMessage(null);
     if (stage === o.stage) return;
     if (o.stage === 'CONVERTED') return setMessage({ tone: 'info', text: `${o.name} is already a project.` });
-    if (!MOVABLE.includes(stage)) return setMessage({ tone: 'info', text: HOW[stage]! });
+    // Approved once the client has approved the latest investment decision (28 Nov 2026).
+    const clientApproved = stage === 'APPROVED' && o.decisions?.[0]?.status === 'APPROVED';
+    if (!MOVABLE.includes(stage) && !clientApproved) return setMessage({ tone: 'info', text: HOW[stage]! });
     const before = opportunities;
     onChanged(opportunities.map((x) => (x.id === o.id ? { ...x, stage } : x)));
     setBusy(o.id);
@@ -215,7 +217,8 @@ export function OpportunityBoard({ opportunities, onChanged }: { opportunities: 
                             </div>
                             <p className="mt-0.5 text-[11px] text-slate-400">
                               Stage 0: {o.readiness.done}/{o.readiness.total}
-                              {pending && <span className="ml-1 font-medium text-amber-600">· decision pending</span>}
+                              {pending && <span className="ml-1 font-medium text-amber-600">· with the client to decide</span>}
+                              {!pending && o.stage !== 'APPROVED' && o.decisions?.[0]?.status === 'APPROVED' && <span className="ml-1 font-medium text-emerald-700">· client approved: move to Approved</span>}
                             </p>
                           </div>
                         </>

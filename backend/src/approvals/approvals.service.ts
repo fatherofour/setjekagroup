@@ -35,7 +35,7 @@ export class ApprovalsService {
   ) {}
 
   async forUser(userId: string): Promise<ApprovalItem[]> {
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true, accountType: true } });
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true, accountType: true, clientId: true } });
     if (!user) return [];
     const internal = user.role === 'ADMIN' || user.accountType === 'INTERNAL';
     // External users only ever see projects they're a member of.
@@ -197,33 +197,36 @@ export class ApprovalsService {
       }
     }
 
-    if (isExecutive(user)) {
-      const [decisions, payments] = await Promise.all([
-        this.prisma.investmentDecision.findMany({
-          where: { status: 'PENDING', requestedById: { not: userId } },
-          include: { opportunity: { select: { id: true, name: true } }, requestedBy: { select: { fullName: true } } },
-        }),
-        this.prisma.opportunityPayment.findMany({
-          where: { status: 'INVOICED', recordedById: { not: userId } },
-          include: {
-            opportunity: { select: { id: true, name: true } },
-            contractor: { select: { name: true } },
-            recordedBy: { select: { fullName: true } },
-          },
-        }),
-      ]);
+    // The client's investment decisions (28 Nov 2026): a portal login of
+    // the opportunity's client signs them.
+    if (user?.clientId && user.accountType === 'EXTERNAL') {
+      const decisions = await this.prisma.investmentDecision.findMany({
+        where: { status: 'PENDING', opportunity: { clientId: user.clientId } },
+        include: { opportunity: { select: { id: true, name: true } }, requestedBy: { select: { fullName: true } } },
+      });
       for (const d of decisions) {
         items.push({
           kind: 'INVESTMENT_DECISION',
           id: d.id,
           title: 'Investment decision — take this development forward?',
           context: d.opportunity.name,
-          href: `/opportunities/${d.opportunityId}`,
+          href: `/portal/opportunities/${d.opportunityId}`,
           requestedBy: d.requestedBy.fullName,
           requestedAt: d.createdAt,
           dueAt: null,
         });
       }
+    }
+
+    if (isExecutive(user)) {
+      const payments = await this.prisma.opportunityPayment.findMany({
+        where: { status: 'INVOICED', recordedById: { not: userId } },
+        include: {
+          opportunity: { select: { id: true, name: true } },
+          contractor: { select: { name: true } },
+          recordedBy: { select: { fullName: true } },
+        },
+      });
       for (const p of payments) {
         items.push({
           kind: 'STAGE0_PAYMENT',

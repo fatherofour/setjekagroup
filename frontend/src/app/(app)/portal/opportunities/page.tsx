@@ -15,6 +15,8 @@ interface PortalOpportunity {
   stage: OpportunityStage;
   convertedProject: { id: string; name: string } | null;
   sites: { name: string; address: string | null }[];
+  /** A decision waiting for this client (28 Nov 2026). */
+  decisions?: { id: string }[];
 }
 
 export default function ClientPortalOpportunitiesPage() {
@@ -66,6 +68,9 @@ export default function ClientPortalOpportunitiesPage() {
                       )}
                     </p>
                   </div>
+                  {(o.decisions?.length ?? 0) > 0 && (
+                    <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">Your decision needed</span>
+                  )}
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${OPPORTUNITY_STAGE_TONE[o.stage]}`}>
                     {OPPORTUNITY_STAGE_LABEL[o.stage]}
                   </span>

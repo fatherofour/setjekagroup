@@ -124,6 +124,7 @@ These were built on the user's go-ahead; the scope is still to confirm (1.1).
 
 ## 5. Known limits to be aware of
 
+- **The client now makes the investment decision (28 Nov).** Setjeka sends it from the opportunity; the client signs it in their portal (approved or rejected, with or without comments). Then any Setjeka staff member moves it to Approved and creates the project. **The client needs a portal login** (Clients › the client › Portal access) before it can be sent. An Executive still approves Stage 0 payments. Please confirm.
 - **Every PDF the platform writes now uses Setjeka's report template (15 Nov).** Reports, certificates, transmittals, valuations, payment certificates, the punch list and markup notes all carry the letterhead. **The template's footer can't be read:** the bottom of its picture falls off the page in Word, and the contact details there are cut off. So the documents carry no address, phone or email at the foot. Please send the footer details (or a fresh template) if Setjeka wants them on every page.
 - **Retention and the final valuation are now locked to the completion certificates.** A QS can no longer release them by choice.
 - **Completion certificates can't be withdrawn** once issued.

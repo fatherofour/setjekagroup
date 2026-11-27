@@ -80,7 +80,8 @@ interface Research {
   title: string;
 }
 
-// APPROVED is reached only through the Executive's investment decision.
+// APPROVED is reached once the client has approved the investment decision
+// (28 Nov 2026), from the Investment decision panel or the board.
 const STAGE_OPTIONS: OpportunityStage[] = ['IDENTIFIED', 'UNDER_EVALUATION', 'ON_HOLD', 'REJECTED'];
 const TABS = ['overview', 'client', 'business', 'research', 'sites', 'approvals', 'consultants', 'payments', 'milestones', 'documents'];
 
@@ -385,7 +386,7 @@ export default function OpportunityDetailPage() {
                 </div>
               </div>
             )}
-            {!converted && <p className="mt-1 text-xs text-slate-400">Approval comes from the Executive’s investment decision above.</p>}
+            {!converted && <p className="mt-1 text-xs text-slate-400">Approved comes after the client approves the investment decision above: then use Move to Approved there.</p>}
             {history && history.length > 0 && (
               <ul className="mt-3 space-y-1.5 border-t border-slate-100 pt-3 dark:border-slate-800">
                 {history.map((h) => (

@@ -13,9 +13,11 @@ import { InvestmentDecisionsService } from './investment-decisions.service.js';
 import { OpportunityDocumentsService } from './opportunity-documents.service.js';
 import { ProjectsModule } from '../projects/projects.module.js';
 import { PermissionsModule } from '../permissions/permissions.module.js';
+import { SignoffModule } from '../signoff/signoff.module.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 
 @Module({
-  imports: [ProjectsModule, PermissionsModule],
+  imports: [ProjectsModule, PermissionsModule, SignoffModule, NotificationsModule],
   controllers: [
     OpportunitiesController,
     OpportunityApprovalsController,
@@ -34,6 +36,6 @@ import { PermissionsModule } from '../permissions/permissions.module.js';
     InvestmentDecisionsService,
     OpportunityDocumentsService,
   ],
-  exports: [OpportunitiesService],
+  exports: [OpportunitiesService, InvestmentDecisionsService],
 })
 export class OpportunitiesModule {}

@@ -72,8 +72,13 @@ export function dueTone(d: { overdue: boolean; soon: boolean }) {
 /** Opens the signed PDF in a new tab (it sits behind sign-in, so it's
  * fetched with the access token first). */
 export async function openSignedCopy(projectId: string, recordId: string, accessToken: string | null) {
+  return openSignedPath(`/projects/${projectId}/approval-records/${recordId}/signed`, accessToken);
+}
+
+/** Opens a signed copy from its API path in a new tab. */
+export async function openSignedPath(path: string, accessToken: string | null) {
   const win = window.open('', '_blank');
-  const url = await apiFetchBlobUrl(`/projects/${projectId}/approval-records/${recordId}/signed`, accessToken);
+  const url = await apiFetchBlobUrl(path, accessToken);
   if (win) win.location.href = url;
   else window.location.href = url;
   setTimeout(() => URL.revokeObjectURL(url), 60_000);

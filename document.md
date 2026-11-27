@@ -4329,6 +4329,55 @@ The user uploaded a Revit model to an estimate and was "left in the dark" while 
 4. "Add N lines to the estimate". Each work item's build-up prices materials and labour at the estimate's region rates.
 5. The total shows at the top: works, excluding VAT, including VAT, and per m² once the floor area is set.
 
+### 2.61 The client makes the investment decision; Setjeka moves it to Approved (2026-11-28)
+
+The user's rule: the client approves the investment decision and signs it off, with the same four answers as other sign-offs. Setjeka then moves the opportunity to Approved in its own app, whether or not that person sent it, and creates the project. This replaces 2.12's "a second Setjeka Executive decides", which left a lone administrator unable to approve their own request.
+
+**The flow.**
+1. **Setjeka sends it.** Investment decision panel › "Send to the client for sign-off". Any Setjeka staff member can send it.
+   - Before sending, it needs a client, the need (0.1) and a preferred business case (0.2), as before.
+   - It also needs at least one active portal login for that client. Otherwise it says where to grant one.
+   - The opportunity moves to Under Evaluation, and the client's portal logins are notified.
+2. **The client decides and signs it** in the portal (My developments › the development › "Decide and sign", or their Approvals). There are four answers: Approved, Approved with comments, Rejected, Rejected with comments; the "with comments" answers require comments. They type their name and sign (drawn, typed, uploaded or accepted), as for every other sign-off.
+   - The decision is a signed record (subject `INVESTMENT_DECISION`), with a certificate PDF on the letterhead and a QR verification code.
+   - Only a login of that opportunity's client can sign it. Setjeka staff get 404.
+   - The client never receives the decision snapshot, because it carries Setjeka's consultant fees.
+3. **Setjeka moves it to Approved.** "Move to Approved" on the panel, or by dragging the card on the board.
+   - Allowed only when the latest decision is the client's approval; any Setjeka staff member can do it, including the person who sent it.
+   - The stage history records the client's answer, who signed it and when, and the Investment decision milestone is dated.
+4. **Move to Inception creates the project,** as before. The client's signed decisions (including any earlier rejections) move to the project's sign-offs, and are filed in its documents under Stage 0 › Investment decision.
+
+**If the client rejects:** the opportunity stays where it is, Setjeka sees the comments, and can rework the case and send it again, or move the opportunity to On hold or Rejected.
+
+**The tracker.**
+- C.2, "Approve the investment decision (signed in the portal)", is the client's (required).
+- E.1 is now "Move the development to Approved once the client has approved". It can't be ticked by hand: only the move ticks it.
+- E.2 (an Executive approves Stage 0 payments, someone other than the person who recorded them) is unchanged.
+
+**Code.**
+- `ApprovalRecord.projectId` is now optional, with `opportunityId` added. `SignoffService.sign` takes either.
+- `InvestmentDecision` now has `outcome` and `approvalRecordId`. Migration: `20261128090000_client_investment_decision`.
+- Routes:
+  - `POST /client-portal/opportunities/:id/decision`;
+  - `GET /client-portal/opportunities/:id/signed/:recordId`;
+  - `GET /opportunities/:id/signed/:recordId`.
+- The Executive's `decide` route is removed. The client's Approvals list includes the decision; Setjeka Executives' no longer do.
+
+**Checked (28 Nov, local, throwaway records).**
+- **API, 26 checks** (`e2e/client-decision-journey.mjs`). One of them, about the stage history, didn't really test anything; the browser test covers it.
+  - Sending needs a portal login.
+  - The client sees the decision, is notified, and has it in their Approvals; it never gets the snapshot.
+  - Setjeka can't skip to Approved, or sign as the client.
+  - "With comments" needs comments.
+  - A rejection is signed, with its PDF, and can be sent again.
+  - "Approved with comments", signed, doesn't move the stage by itself.
+  - The same person who sent it moves it to Approved.
+  - Move to Inception puts both signed records on the project and in its documents.
+- **Browser, 8 of 8** (`e2e/client-decision-ui.mjs`).
+  - The client's list shows "Your decision needed".
+  - The decision card opens the sign dialog, which ends with "Recorded as Approved with comments" and a signed-copy button.
+  - Setjeka's panel shows the client's answer and Move to Approved, and the history names the client's approval.
+
 ## 3. Frontend (Next.js)
 
 ### 3.1 App shell

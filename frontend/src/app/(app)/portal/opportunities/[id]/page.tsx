@@ -3,7 +3,9 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, Calculator, CheckCircle2, Flag, MapPin, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
+import { ArrowLeft, Calculator, CheckCircle2, FileSignature, Flag, Gavel, MapPin, ShieldCheck, Sparkles, UserCheck, XCircle } from 'lucide-react';
+import { DecisionDialog } from '@/components/signoff/DecisionDialog';
+import { OUTCOMES, openSignedPath, type ApprovalOutcome } from '@/lib/signoff';
 import { useAuth } from '@/lib/auth-context';
 import { ApiError } from '@/lib/api-client';
 import { APPOINTMENT_ROLE_LABEL, type OrganisationProjectRole } from '@/lib/organisationMeta';
@@ -47,6 +49,18 @@ interface ClientOpportunity {
     result: { totalDevelopmentCost: number; grossDevelopmentValue: number; profitOnCostPct: number | null; yieldOnCostPct: number | null; viable: boolean };
   } | null;
   milestones: { id: string; name: string; targetDate: string | null; actualDate: string | null; status: string }[];
+  decisions: {
+    id: string;
+    status: 'PENDING' | 'APPROVED' | 'REJECTED';
+    outcome: ApprovalOutcome | null;
+    requestComment: string | null;
+    createdAt: string;
+    decidedAt: string | null;
+    decisionComment: string | null;
+    approvalRecordId: string | null;
+    requestedBy: { fullName: string };
+    decidedBy: { fullName: string } | null;
+  }[];
 }
 
 const APPROVAL_STATUS: Record<string, string> = { PENDING: 'Not yet submitted', SUBMITTED: 'Submitted', APPROVED: 'Granted', REJECTED: 'Refused' };
@@ -62,8 +76,10 @@ const MILESTONE_TONE: Record<string, string> = {
 
 export default function ClientPortalOpportunityPage() {
   const { id } = useParams<{ id: string }>();
-  const { authedFetch } = useAuth();
+  const { authedFetch, accessToken } = useAuth();
   const [o, setO] = useState<ClientOpportunity | null>(null);
+  // The decision being signed, kept while the dialog shows its result.
+  const [decidingId, setDecidingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -88,6 +104,9 @@ export default function ClientPortalOpportunityPage() {
   if (error && !o) return <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>;
   if (!o) return <p className="text-sm text-slate-400">Loading…</p>;
   const bc = o.businessCase;
+  const pendingDecision = o.decisions?.find((d) => d.status === 'PENDING') ?? null;
+  const lastDecided = o.decisions?.find((d) => d.status !== 'PENDING') ?? null;
+  const label = (outcome: ApprovalOutcome | null) => OUTCOMES.find((x) => x.value === outcome)?.label ?? '';
 
   return (
     <div className="space-y-4">
@@ -108,6 +127,76 @@ export default function ClientPortalOpportunityPage() {
       </div>
 
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
+
+      {/* The client's investment decision (28 Nov 2026): Setjeka asks, the
+          client decides and signs here. */}
+      {pendingDecision && (
+        <div className={`${cardClass} ring-2 ring-amber-400/60`}>
+          <h2 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <Gavel size={14} />
+            Your investment decision
+          </h2>
+          <p className="mt-2 text-sm text-slate-700 dark:text-slate-200">
+            {pendingDecision.requestedBy.fullName} of Setjeka asks you to decide whether to take <strong>{o.name}</strong> forward into Stage 1 (Inception), on the case below: the need,
+            your vision, the business case, the site and land rights, and the professional team.
+          </p>
+          {pendingDecision.requestComment && <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">“{pendingDecision.requestComment}”</p>}
+          <p className="mt-1 text-xs text-slate-500">Asked on {formatDate(pendingDecision.createdAt)}. You can approve or reject it, with or without comments, and sign it.</p>
+          <button type="button" onClick={() => setDecidingId(pendingDecision.id)} className={`${primaryButton} mt-3`}>
+            Decide and sign
+          </button>
+        </div>
+      )}
+      {!pendingDecision && lastDecided && (
+        <div className={cardClass}>
+          <h2 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+            {lastDecided.status === 'APPROVED' ? <CheckCircle2 size={14} className="text-emerald-600" /> : <XCircle size={14} className="text-amber-600" />}
+            Your investment decision: {label(lastDecided.outcome).toLowerCase()}
+          </h2>
+          <p className="mt-1 text-xs text-slate-500">
+            Signed by {lastDecided.decidedBy?.fullName} on {lastDecided.decidedAt && formatDate(lastDecided.decidedAt)}.
+            {lastDecided.status === 'APPROVED' && !o.convertedProject && ' Setjeka will now move it to Approved and set up the project.'}
+          </p>
+          {lastDecided.decisionComment && <p className="mt-1 text-sm text-slate-700 dark:text-slate-200">“{lastDecided.decisionComment}”</p>}
+          {lastDecided.approvalRecordId && (
+            <button
+              type="button"
+              onClick={() => openSignedPath(`/client-portal/opportunities/${o.id}/signed/${lastDecided.approvalRecordId}`, accessToken)}
+              className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+            >
+              <FileSignature size={14} /> Open the signed copy
+            </button>
+          )}
+        </div>
+      )}
+      {decidingId && (
+        <DecisionDialog
+          projectId=""
+          title={`Investment decision: ${o.name}`}
+          context="Take this development forward into Stage 1 (Inception)?"
+          endpoint={`/client-portal/opportunities/${o.id}/decision`}
+          subjectId={decidingId}
+          onClose={() => setDecidingId(null)}
+          onDecided={() => undefined}
+          recordAfter={(response) => {
+            const next = response as ClientOpportunity;
+            setO(next);
+            const d = next.decisions?.find((x) => x.id === decidingId);
+            if (!d?.approvalRecordId || !d.outcome) return null;
+            return {
+              record: { id: d.approvalRecordId, subject: 'INVESTMENT_DECISION', subjectId: d.id, title: `Investment decision: ${next.name}`, outcome: d.outcome, comment: d.decisionComment, method: 'TYPED', signerName: d.decidedBy?.fullName ?? '', signerRole: 'Client', signedAt: d.decidedAt ?? '' },
+              signedPath: `/client-portal/opportunities/${next.id}/signed/${d.approvalRecordId}`,
+            };
+          }}
+        >
+          {bc && (
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Business case {bc.name}: cost {formatMoney(bc.result.totalDevelopmentCost, o.currency)}, value {formatMoney(bc.result.grossDevelopmentValue, o.currency)}
+              {bc.result.profitOnCostPct != null ? `, ${bc.result.profitOnCostPct.toFixed(1)}% profit on cost` : ''}.
+            </p>
+          )}
+        </DecisionDialog>
+      )}
 
       {o.convertedProject && (
         <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
