@@ -33,3 +33,11 @@ body {
     transform: translateY(0);
   }
 }
+
+/* Maps (Leaflet) give their tile and marker layers z-index 400 and up, which
+   put them over the top bar's menus (the stage menu, 27 Nov). Each map keeps
+   its layers inside its own box, so menus, drawers and dialogs stay on top. */
+.leaflet-container {
+  isolation: isolate;
+  z-index: 0;
+}

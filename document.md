@@ -4279,6 +4279,20 @@ The logo's green is #0B3824. The bottom edge of the picture falls off the page i
 
 **Checked (15 Nov, local).** Each document was generated and its pages viewed: the summary and close-out from Lekki's records, the punch list, a transmittal, a payment certificate and a sign-off certificate.
 
+### 2.59 The top bar's stage: shown, not set, and never under a map (2026-11-27)
+
+The user found the stage menu in the top bar opening underneath the project cards' maps.
+
+**Menus over maps.** The maps (Leaflet) give their layers z-index 400 and up, above the top bar (z-30) and its menus. Each map now keeps its layers inside its own box (`.leaflet-container { isolation: isolate; z-index: 0 }` in `globals.css`), so menus, drawers and dialogs sit above every map in the app.
+
+**The stage badge is read-only (`components/StageBadge.tsx`).**
+- **The problem:** it was a menu that sent the picked stage straight to `PATCH /projects/:id`. The server ignores a stage sent that way, because stages move only through the stage gate with the client's sign-off (2.57). The badge still showed the stage picked, and remembered it in the browser, so it could say "Stage 0" for a Stage 6 project.
+- **What it does now:**
+  - It reads the project's real stage from the server whenever the current project changes.
+  - It opens a read-only list of the seven stages: done, now and to come.
+  - A link, "Open the stage gate", goes to the project's overview, where stage moves are requested.
+- Long stage names no longer break "Stage 4" over two lines.
+
 ## 3. Frontend (Next.js)
 
 ### 3.1 App shell
