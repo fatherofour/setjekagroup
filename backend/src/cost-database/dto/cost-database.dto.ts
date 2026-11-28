@@ -84,6 +84,11 @@ export class CreateWorkItemDto {
   @IsOptional() @IsUUID() costCodeId?: string;
   @IsOptional() @IsEnum(TakeoffBasis) takeoffBasis?: TakeoffBasis;
   @IsOptional() @IsArray() @IsString({ each: true }) takeoffKeywords?: string[];
+  @IsOptional() @IsArray() @IsString({ each: true }) takeoffClasses?: string[];
+  @IsOptional() @IsString() takeoffDerived?: string | null;
+  @IsOptional() @IsInt() @Min(0) minThicknessMm?: number | null;
+  @IsOptional() @IsInt() @Min(0) maxThicknessMm?: number | null;
+  @IsOptional() @IsString() tradeSection?: string | null;
   @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => ComponentDto) components!: ComponentDto[];
 }
 
@@ -95,6 +100,11 @@ export class UpdateWorkItemDto {
   @IsOptional() @IsUUID() costCodeId?: string | null;
   @IsOptional() @IsEnum(TakeoffBasis) takeoffBasis?: TakeoffBasis | null;
   @IsOptional() @IsArray() @IsString({ each: true }) takeoffKeywords?: string[];
+  @IsOptional() @IsArray() @IsString({ each: true }) takeoffClasses?: string[];
+  @IsOptional() @IsString() takeoffDerived?: string | null;
+  @IsOptional() @IsInt() @Min(0) minThicknessMm?: number | null;
+  @IsOptional() @IsInt() @Min(0) maxThicknessMm?: number | null;
+  @IsOptional() @IsString() tradeSection?: string | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
   /** When present, replaces the whole build-up. */
   @IsOptional() @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => ComponentDto) components?: ComponentDto[];

@@ -6,7 +6,7 @@ import { InternalOnlyGuard } from '../auth/guards/internal-only.guard.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { JwtPayload } from '../auth/jwt-payload.js';
 import { EstimatesService } from './estimates.service.js';
-import { ApplyTakeoffDto, CreateEstimateDto, CreateLineDto, UpdateEstimateDto, UpdateLineDto } from './dto/estimate.dto.js';
+import { AllowancesDto, ApplyTakeoffDto, CreateEstimateDto, CreateLineDto, UpdateEstimateDto, UpdateLineDto } from './dto/estimate.dto.js';
 
 // Estimates draw on Setjeka's own price sheets, so internal staff only.
 @Controller('estimates')
@@ -86,6 +86,16 @@ export class EstimatesController {
   @Get(':id/takeoffs/:takeoffId')
   getTakeoff(@Param('id') id: string, @Param('takeoffId') takeoffId: string) {
     return this.estimates.getTakeoff(id, takeoffId);
+  }
+
+  @Post(':id/takeoffs/:takeoffId/remeasure')
+  remeasure(@Param('id') id: string, @Param('takeoffId') takeoffId: string) {
+    return this.estimates.remeasure(id, takeoffId);
+  }
+
+  @Post(':id/allowances')
+  allowances(@Param('id') id: string, @Body() dto: AllowancesDto) {
+    return this.estimates.addAllowances(id, dto);
   }
 
   @Post(':id/takeoffs/:takeoffId/apply')

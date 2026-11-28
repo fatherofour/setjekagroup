@@ -9,7 +9,7 @@ import { TagInput } from '@/components/ui/TagInput';
 import { cardClass, inputClass, labelClass, primaryButton, secondaryButton } from '@/lib/stage0';
 import {
   RESOURCE_TYPE_LABEL,
-  TAKEOFF_BASIS_LABEL,
+  TAKEOFF_BASIS_LABEL, ELEMENT_CLASS_LABEL, DERIVED_LABEL, TRADE_LABEL,
   UNIT_SUGGESTIONS,
   costCodeLabel,
   formatQty,
@@ -28,7 +28,7 @@ interface ComponentDraft {
   wastePct: string;
 }
 
-const emptyItem = { code: '', name: '', unit: 'm²', description: '', costCodeId: '', takeoffBasis: '' as '' | TakeoffBasis, takeoffKeywords: [] as string[] };
+const emptyItem = { code: '', name: '', unit: 'm²', description: '', costCodeId: '', takeoffBasis: '' as '' | TakeoffBasis, takeoffKeywords: [] as string[], takeoffClasses: [] as string[], takeoffDerived: '', minThicknessMm: '', maxThicknessMm: '', tradeSection: '' };
 
 /** Work items and their build-ups: what one unit of work consumes. A
  * 225 mm block wall per m² might be 10 blocks + 0.3 bags of cement + 0.04 m³
@@ -91,6 +91,11 @@ export function WorkItemsPanel({ regions, regionId, onRegionChange, costCodes }:
         costCodeId: w.costCode?.id ?? '',
         takeoffBasis: w.takeoffBasis ?? '',
         takeoffKeywords: w.takeoffKeywords,
+        takeoffClasses: w.takeoffClasses ?? [],
+        takeoffDerived: w.takeoffDerived ?? '',
+        minThicknessMm: w.minThicknessMm?.toString() ?? '',
+        maxThicknessMm: w.maxThicknessMm?.toString() ?? '',
+        tradeSection: w.tradeSection ?? '',
       });
       setComponents(w.components.map((c) => ({ resourceId: c.resource.id, quantity: String(c.quantity), wastePct: String(c.wastePct) })));
     } else {
@@ -115,6 +120,11 @@ export function WorkItemsPanel({ regions, regionId, onRegionChange, costCodes }:
         costCodeId: form.costCodeId || (editing === 'new' ? undefined : null),
         takeoffBasis: form.takeoffBasis || (editing === 'new' ? undefined : null),
         takeoffKeywords: form.takeoffKeywords,
+        takeoffClasses: form.takeoffClasses,
+        takeoffDerived: form.takeoffDerived || null,
+        minThicknessMm: form.minThicknessMm === '' ? null : Number(form.minThicknessMm),
+        maxThicknessMm: form.maxThicknessMm === '' ? null : Number(form.maxThicknessMm),
+        tradeSection: form.tradeSection || null,
         components: comps.map((c) => ({ resourceId: c.resourceId, quantity: Number(c.quantity), wastePct: Number(c.wastePct) || 0 })),
       };
       if (editing === 'new') await authedFetch('/work-items', { method: 'POST', body });
@@ -286,6 +296,69 @@ export function WorkItemsPanel({ regions, regionId, onRegionChange, costCodes }:
               <div className="sm:col-span-2">
                 <p className={labelClass}>Model keywords (suggest this item for matching model elements)</p>
                 <TagInput values={form.takeoffKeywords} onChange={(v) => setForm({ ...form, takeoffKeywords: v })} suggestions={['wall', 'IfcWall', 'slab', 'IfcSlab', 'column', 'beam', 'roof', 'door', 'window', 'footing', 'floor', 'covering', 'stair']} placeholder="e.g. wall, IfcWall, 225" />
+              </div>
+            </div>
+
+            {/* Matching by the element's properties (28 Nov 2026): suggested
+                only for these element classes, this worked-out quantity and
+                this thickness range; matches are remembered per type. */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+              <div className="sm:col-span-2">
+                <p className={labelClass}>Prices these model elements</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.entries(ELEMENT_CLASS_LABEL).map(([k, label]) => {
+                    const on = form.takeoffClasses.includes(k);
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => setForm({ ...form, takeoffClasses: on ? form.takeoffClasses.filter((x) => x !== k) : [...form.takeoffClasses, k] })}
+                        className={`rounded-full px-2 py-0.5 text-xs ${on ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="wi-derived">
+                  Which quantity
+                </label>
+                <Select
+                  id="wi-derived"
+                  value={form.takeoffDerived}
+                  onChange={(v) => setForm({ ...form, takeoffDerived: v })}
+                  options={[{ value: '', label: 'The element itself' }, ...Object.entries(DERIVED_LABEL).map(([value, label]) => ({ value, label }))]}
+                  className={inputClass}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className={labelClass} htmlFor="wi-tmin">
+                    From (mm)
+                  </label>
+                  <input id="wi-tmin" type="number" min={0} className={inputClass} value={form.minThicknessMm} onChange={(e) => setForm({ ...form, minThicknessMm: e.target.value })} placeholder="thickness" />
+                </div>
+                <div>
+                  <label className={labelClass} htmlFor="wi-tmax">
+                    To (mm)
+                  </label>
+                  <input id="wi-tmax" type="number" min={0} className={inputClass} value={form.maxThicknessMm} onChange={(e) => setForm({ ...form, maxThicknessMm: e.target.value })} />
+                </div>
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="wi-trade">
+                  Trade section in the bill
+                </label>
+                <Select
+                  id="wi-trade"
+                  value={form.tradeSection}
+                  onChange={(v) => setForm({ ...form, tradeSection: v })}
+                  options={[{ value: '', label: 'From the cost code' }, ...Object.entries(TRADE_LABEL).map(([value, label]) => ({ value, label }))]}
+                  className={inputClass}
+                />
               </div>
             </div>
 

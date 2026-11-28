@@ -5,7 +5,10 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CostDatabaseService } from '../cost-database/cost-database.service.js';
 import { matchesKeywords, priceComponents, round, totalEstimate, type LineInput, type PricedItem } from '../cost-database/pricing.js';
 import { ConverterClient, MODEL_EXTENSIONS, type ModelGroup, type ModelGroupItem } from './converter.client.js';
-import type { ApplyTakeoffDto, CreateEstimateDto, CreateLineDto, UpdateEstimateDto, UpdateLineDto } from './dto/estimate.dto.js';
+import type { AllowancesDto, ApplyTakeoffDto, CreateEstimateDto, CreateLineDto, UpdateEstimateDto, UpdateLineDto } from './dto/estimate.dto.js';
+import { measure, type ElementClass } from './bim/measure.js';
+import { STANDARDS, TRADE_BY_COST_CODE, defaultStandard, rulesFor, standardFor } from './bim/standards.js';
+import { loadRaw, matchKey, removeRaw, saveRaw, suitability } from './bim/takeoff-store.js';
 
 const RESOURCE_SELECT = { id: true, code: true, name: true, unit: true, type: true } as const;
 const CODE_SELECT = { id: true, code: true, name: true } as const;
@@ -29,11 +32,12 @@ const ESTIMATE_INCLUDE = {
 type EstimateRow = Prisma.EstimateGetPayload<{ include: typeof ESTIMATE_INCLUDE }>;
 type LineRow = EstimateRow['lines'][number];
 
-const QUANTITY_FIELD: Record<TakeoffBasis, keyof Pick<ModelGroupItem, 'area_m2' | 'volume_m3' | 'length_m' | 'count'>> = {
+const QUANTITY_FIELD: Record<TakeoffBasis, keyof Pick<ModelGroupItem, 'area_m2' | 'volume_m3' | 'length_m' | 'count' | 'weight_kg'>> = {
   AREA: 'area_m2',
   VOLUME: 'volume_m3',
   LENGTH: 'length_m',
   COUNT: 'count',
+  WEIGHT: 'weight_kg',
 };
 
 /** Rough cost estimates and BOQs priced from one region's price sheet.
@@ -129,7 +133,20 @@ export class EstimatesService {
 
   private shape(e: EstimateRow, computed: ReturnType<EstimatesService['compute']>) {
     const { lines: _lines, ...rest } = e;
-    return { ...rest, currency: e.region.currency, ...computed };
+    const std = standardFor(e.measurementStandard);
+    // Each line's trade section, for grouping the bill to the standard.
+    const lines = computed.lines.map((l, i) => {
+      const row = e.lines[i];
+      return { ...l, trade: row.workItem?.tradeSection ?? TRADE_BY_COST_CODE[row.costCode?.code ?? ''] ?? null };
+    });
+    return {
+      ...rest,
+      currency: e.region.currency,
+      ...computed,
+      lines,
+      standard: { id: std.id, name: std.name, short: std.short, body: std.body, country: std.country, trades: std.trades, notes: std.notes, rules: rulesFor(e.measurementStandard, e.measurementRules) },
+      standards: Object.values(STANDARDS).map((s) => ({ id: s.id, short: s.short, name: s.name, country: s.country, rules: s.rules })),
+    };
   }
 
   async get(id: string) {
@@ -165,7 +182,10 @@ export class EstimatesService {
     await this.checkOwners(dto);
     const region = await this.costs.getRegion(dto.regionId);
     if (!region.isActive) throw new BadRequestException('That region is inactive');
-    const e = await this.prisma.estimate.create({ data: { ...dto, name: dto.name.trim(), reference: await this.nextReference(), createdById: userId } });
+    // Nigerian regions measure to NIQS, South African to ASAQS, unless chosen.
+    const e = await this.prisma.estimate.create({
+      data: { ...dto, measurementStandard: dto.measurementStandard ?? defaultStandard(region.currency), name: dto.name.trim(), reference: await this.nextReference(), createdById: userId },
+    });
     return this.get(e.id);
   }
 
@@ -174,7 +194,11 @@ export class EstimatesService {
     const pricingChange = Object.keys(dto).some((k) => !['name', 'description'].includes(k));
     if (pricingChange) this.assertDraft(e);
     if (dto.regionId) await this.costs.getRegion(dto.regionId);
-    await this.prisma.estimate.update({ where: { id }, data: dto });
+    const { measurementRules, ...rest } = dto;
+    await this.prisma.estimate.update({
+      where: { id },
+      data: { ...rest, ...(measurementRules !== undefined ? { measurementRules: measurementRules === null ? Prisma.DbNull : (measurementRules as Prisma.InputJsonValue) } : {}) },
+    });
     return this.get(id);
   }
 
@@ -319,6 +343,10 @@ export class EstimatesService {
     if (!MODEL_EXTENSIONS.includes(ext)) throw new BadRequestException(`Upload one of: ${MODEL_EXTENSIONS.map((x) => `.${x}`).join(', ')}`);
     const t0 = Date.now();
     const model = await this.converter.convert(file.originalname, file.buffer);
+    // Measured to the estimate's standard from the raw rows (28 Nov 2026);
+    // the converter's own grouping only where it sends no rows.
+    const raw = model.elements?.length ? model.elements : null;
+    const measured = raw ? measure(raw, model.format, e.measurementStandard, rulesFor(e.measurementStandard, e.measurementRules)) : null;
     const takeoff = await this.prisma.modelTakeoff.create({
       data: {
         estimateId: id,
@@ -326,12 +354,31 @@ export class EstimatesService {
         format: model.format,
         fileSize: file.size,
         durationMs: Date.now() - t0,
-        totalElements: model.total_elements,
-        groups: model.groups as unknown as Prisma.InputJsonValue,
+        totalElements: measured ? measured.total : model.total_elements,
+        groups: (measured ? measured.groups : model.groups) as unknown as Prisma.InputJsonValue,
+        standard: measured ? e.measurementStandard : null,
+        meta: measured ? (measured.meta as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
         createdById: userId,
       },
     });
+    if (raw) await this.prisma.modelTakeoff.update({ where: { id: takeoff.id }, data: { rawFile: saveRaw(takeoff.id, raw) } });
     return this.getTakeoff(id, takeoff.id);
+  }
+
+  /** Measure a take-off again from its kept rows: after the estimate's
+   * standard or rules change. Lines already added keep their quantities. */
+  async remeasure(id: string, takeoffId: string) {
+    const e = await this.load(id);
+    const t = await this.prisma.modelTakeoff.findFirst({ where: { id: takeoffId, estimateId: id } });
+    if (!t) throw new NotFoundException('Takeoff not found');
+    const raw = t.rawFile ? loadRaw(t.rawFile) : null;
+    if (!raw) throw new BadRequestException('This take-off was made before models were kept for re-measuring; upload the model again');
+    const m = measure(raw, t.format, e.measurementStandard, rulesFor(e.measurementStandard, e.measurementRules));
+    await this.prisma.modelTakeoff.update({
+      where: { id: takeoffId },
+      data: { groups: m.groups as unknown as Prisma.InputJsonValue, meta: m.meta as unknown as Prisma.InputJsonValue, standard: e.measurementStandard, totalElements: m.total },
+    });
+    return this.getTakeoff(id, takeoffId);
   }
 
   /** The model's quantity groups, each with the work items whose takeoff
@@ -339,27 +386,51 @@ export class EstimatesService {
   async getTakeoff(id: string, takeoffId: string) {
     const t = await this.prisma.modelTakeoff.findFirst({ where: { id: takeoffId, estimateId: id }, include: { lines: { select: { workItemId: true, sourceRef: true } } } });
     if (!t) throw new NotFoundException('Takeoff not found');
-    const items = await this.prisma.workItem.findMany({ where: { isActive: true }, select: { id: true, code: true, name: true, unit: true, takeoffBasis: true, takeoffKeywords: true } });
+    const items = await this.prisma.workItem.findMany({
+      where: { isActive: true },
+      select: { id: true, code: true, name: true, unit: true, takeoffBasis: true, takeoffKeywords: true, takeoffClasses: true, takeoffDerived: true, minThicknessMm: true, maxThicknessMm: true },
+    });
     const groups = t.groups as unknown as ModelGroup[];
+    const keys = groups.flatMap((g) => g.items.map((it) => matchKey(g.cls, it.type, it.derived)));
+    const mappings = await this.prisma.takeoffMapping.findMany({ where: { matchKey: { in: keys } }, orderBy: [{ uses: 'desc' }, { updatedAt: 'desc' }] });
     const added = new Set(t.lines.map((l) => `${l.sourceRef}|${l.workItemId}`));
+    const basisFor = (g: ModelGroup, it: ModelGroupItem): TakeoffBasis => {
+      if (g.cls === 'STEEL' && (it.weight_kg ?? 0) > 0) return 'WEIGHT';
+      if (it.derived === 'EDGE' || it.derived === 'SKIRTING') return 'LENGTH';
+      if (it.derived) return 'AREA';
+      if (['DOOR', 'WINDOW', 'SANITARY', 'STAIR', 'MEP', 'FURNITURE', 'GENERIC', 'RAMP'].includes(g.cls ?? '')) return 'COUNT';
+      if (['WALL', 'CURTAIN_WALL', 'ROOF', 'CEILING'].includes(g.cls ?? '') && it.area_m2 > 0) return 'AREA';
+      if (['RAILING', 'RAINWATER'].includes(g.cls ?? '') && it.length_m > 0) return 'LENGTH';
+      return it.volume_m3 > 0 ? 'VOLUME' : it.area_m2 > 0 ? 'AREA' : it.length_m > 0 ? 'LENGTH' : 'COUNT';
+    };
     return {
       id: t.id,
       fileName: t.fileName,
       format: t.format,
       totalElements: t.totalElements,
       createdAt: t.createdAt,
+      standard: t.standard,
+      meta: t.meta,
+      canRemeasure: Boolean(t.rawFile),
       groups: groups.map((g) => ({
         category: g.category,
+        cls: g.cls ?? null,
         totals: g.totals,
         items: g.items.map((it) => {
           const ref = `${g.category} / ${it.type}`;
+          const key = matchKey(g.cls, it.type, it.derived);
+          const remembered = mappings.find((m) => m.matchKey === key && items.some((w) => w.id === m.workItemId)) ?? null;
+          const ranked = items
+            .map((w) => ({ w, score: suitability(w, g.cls as ElementClass | undefined, { type: it.type, material: it.material, derived: (it.derived ?? null) as never, thickness_mm: it.thickness_mm ?? null }, g.category) }))
+            .filter((x) => x.score > 0 || x.w.id === remembered?.workItemId)
+            .sort((a, b) => (b.w.id === remembered?.workItemId ? 1 : 0) - (a.w.id === remembered?.workItemId ? 1 : 0) || b.score - a.score);
           return {
             ...it,
+            weight_kg: it.weight_kg ?? 0,
             ref,
-            suggestedBasis: it.volume_m3 > 0 ? 'VOLUME' : it.area_m2 > 0 ? 'AREA' : it.length_m > 0 ? 'LENGTH' : 'COUNT',
-            suggestions: items
-              .filter((w) => matchesKeywords(w.takeoffKeywords, g.category, it.type, it.material))
-              .map((w) => ({ ...w, alreadyAdded: added.has(`${ref}|${w.id}`) })),
+            suggestedBasis: remembered?.basis ?? (ranked[0]?.w.takeoffBasis as TakeoffBasis | null) ?? basisFor(g, it),
+            remembered: remembered ? { workItemId: remembered.workItemId, basis: remembered.basis, factor: remembered.factor } : null,
+            suggestions: ranked.map(({ w }) => ({ id: w.id, code: w.code, name: w.name, unit: w.unit, takeoffBasis: w.takeoffBasis, alreadyAdded: added.has(`${ref}|${w.id}`) })),
           };
         }),
       })),
@@ -383,7 +454,9 @@ export class EstimatesService {
       if (!item) throw new BadRequestException(`"${r.category} / ${r.type}" isn't in this model`);
       const w = workItems.find((x) => x.id === r.workItemId);
       if (!w) throw new BadRequestException('Work item not found');
-      const quantity = round(item[QUANTITY_FIELD[r.basis]] * (r.factor ?? 1), 3);
+      // Steel is measured in kg; a work item priced per tonne gets tonnes.
+      const perTonne = r.basis === 'WEIGHT' && /^(t|tonne|tonnes|ton)$/i.test(w.unit.trim());
+      const quantity = round(((item[QUANTITY_FIELD[r.basis]] ?? 0) * (r.factor ?? 1)) / (perTonne ? 1000 : 1), 3);
       if (quantity <= 0) throw new BadRequestException(`"${r.type}" has no ${r.basis.toLowerCase()} in the model; pick another basis`);
       sortOrder += 10;
       data.push({
@@ -401,6 +474,44 @@ export class EstimatesService {
       });
     }
     await this.prisma.estimateLine.createMany({ data });
+    // Remember the matches for the next model (28 Nov 2026).
+    for (const r of dto.rows) {
+      const g = groups.find((x) => x.category === r.category);
+      const it = g?.items.find((i) => i.type === r.type);
+      if (!g || !it) continue;
+      const k = matchKey(g.cls, it.type, it.derived);
+      await this.prisma.takeoffMapping.upsert({
+        where: { matchKey_workItemId: { matchKey: k, workItemId: r.workItemId } },
+        update: { basis: r.basis, factor: r.factor ?? 1, uses: { increment: 1 } },
+        create: { matchKey: k, workItemId: r.workItemId, basis: r.basis, factor: r.factor ?? 1 },
+      });
+    }
+    return this.get(id);
+  }
+
+  /** Allowances for what the model doesn't hold (foundations, services,
+   * external works), as lump sums on a percentage of the measured works. */
+  async addAllowances(id: string, dto: AllowancesDto) {
+    const e = await this.get(id);
+    if (e.status !== 'DRAFT') throw new BadRequestException('This estimate is final');
+    const measured = e.lines.filter((l) => !(l.description ?? '').startsWith('Allowance:')).reduce((sum, l) => sum + l.amount, 0);
+    if (measured <= 0) throw new BadRequestException('Price the measured work first: allowances are a percentage of it');
+    let sortOrder = e.lines.length * 10;
+    const data: Prisma.EstimateLineCreateManyInput[] = [];
+    for (const a of dto.items) {
+      const code = await this.prisma.costCode.findUnique({ where: { code: a.costCode } });
+      sortOrder += 10;
+      data.push({
+        estimateId: id,
+        kind: 'LUMP_SUM',
+        description: `Allowance: ${a.label} (${a.pct}% of the measured works; not in the model)`,
+        lumpSum: round((measured * a.pct) / 100),
+        costCodeId: code?.id ?? null,
+        source: 'MANUAL',
+        sortOrder,
+      });
+    }
+    await this.prisma.estimateLine.createMany({ data });
     return this.get(id);
   }
 
@@ -408,6 +519,7 @@ export class EstimatesService {
     const t = await this.prisma.modelTakeoff.findFirst({ where: { id: takeoffId, estimateId: id } });
     if (!t) throw new NotFoundException('Takeoff not found');
     await this.prisma.modelTakeoff.delete({ where: { id: takeoffId } });
+    removeRaw(t.rawFile);
   }
 
   // ---- Adopt as budget ------------------------------------------------------

@@ -7,10 +7,17 @@ export interface ModelGroupItem {
   volume_m3: number;
   area_m2: number;
   length_m: number;
+  /** Steel by weight (bim/measure.ts); absent on take-offs before 28 Nov. */
+  weight_kg?: number;
+  thickness_mm?: number | null;
+  derived?: string | null;
+  note?: string | null;
 }
 
 export interface ModelGroup {
   category: string;
+  /** The building element class (bim/measure.ts); absent before 28 Nov. */
+  cls?: string;
   items: ModelGroupItem[];
   totals: { count: number; volume_m3: number; area_m2: number; length_m: number };
 }
@@ -19,6 +26,8 @@ export interface ConvertedModel {
   format: string;
   total_elements: number;
   groups: ModelGroup[];
+  /** One row per object in the model, with all its properties. */
+  elements?: Record<string, unknown>[];
 }
 
 export const MODEL_EXTENSIONS = ['ifc', 'rvt', 'dwg', 'dgn', 'dxf', 'rfa'];

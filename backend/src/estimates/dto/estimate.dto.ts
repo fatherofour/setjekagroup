@@ -3,6 +3,8 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsIn,
+  IsObject,
   IsEnum,
   IsNumber,
   IsOptional,
@@ -29,6 +31,7 @@ export class CreateEstimateDto {
   @IsOptional() @IsNumber() @Min(0) @Max(100) vatPct?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(100) setjekaFeePct?: number;
   @IsOptional() @IsNumber() @Min(0) setjekaFeeAmount?: number;
+  @IsOptional() @IsIn(['ASAQS', 'NIQS']) measurementStandard?: string;
 }
 
 export class UpdateEstimateDto {
@@ -42,6 +45,9 @@ export class UpdateEstimateDto {
   @IsOptional() @IsNumber() @Min(0) @Max(100) vatPct?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(100) setjekaFeePct?: number;
   @IsOptional() @IsNumber() @Min(0) setjekaFeeAmount?: number;
+  @IsOptional() @IsIn(['ASAQS', 'NIQS']) measurementStandard?: string;
+  /** The estimate's own measuring rules over the standard's (or null to reset). */
+  @IsOptional() @IsObject() measurementRules?: Record<string, unknown> | null;
 }
 
 export class CreateLineDto {
@@ -76,4 +82,15 @@ export class TakeoffRowDto {
 
 export class ApplyTakeoffDto {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(1000) @ValidateNested({ each: true }) @Type(() => TakeoffRowDto) rows!: TakeoffRowDto[];
+}
+
+export class AllowanceItemDto {
+  @IsString() @MaxLength(120) label!: string;
+  @IsNumber() @Min(0) @Max(100) pct!: number;
+  @IsString() @MaxLength(10) costCode!: string;
+}
+
+/** Allowances for work the model doesn't hold (28 Nov 2026). */
+export class AllowancesDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => AllowanceItemDto) items!: AllowanceItemDto[];
 }

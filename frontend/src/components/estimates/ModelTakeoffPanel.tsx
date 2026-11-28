@@ -27,10 +27,40 @@ interface TakeoffItem {
   area_m2: number;
   volume_m3: number;
   length_m: number;
+  weight_kg: number;
+  thickness_mm?: number | null;
+  /** A quantity worked out from the element (finishes, formwork...). */
+  derived?: string | null;
+  note?: string | null;
   ref: string;
   suggestedBasis: TakeoffBasis;
+  /** The work item this type was matched to last time (28 Nov 2026). */
+  remembered?: { workItemId: string; basis: TakeoffBasis; factor: number } | null;
   suggestions: Suggestion[];
 }
+
+interface MeasureMeta {
+  standard: string;
+  rules: { wallVoidMaxM2: number; finishVoidMaxM2: number; formworkSeparate: boolean; steelUnit: 't' | 'kg' };
+  lengthUnit: 'mm' | 'm';
+  rows: number;
+  placed: number;
+  measured: number;
+  unmeasured: { category: string; type: string; count: number }[];
+  excluded: { category: string; count: number; reason: string }[];
+  openingsAddedBack: { wall: string; count: number; area_m2: number }[];
+}
+
+// Allowances for work the model doesn't hold: a share of the measured works,
+// as a starting point for the QS (28 Nov 2026).
+const ALLOWANCES = [
+  { key: 'foundations', label: 'Foundations and substructure', pct: 8, costCode: '03' },
+  { key: 'electrical', label: 'Electrical installation', pct: 10, costCode: '10' },
+  { key: 'plumbing', label: 'Plumbing and drainage pipework', pct: 6, costCode: '09' },
+  { key: 'mechanical', label: 'Mechanical installation (air conditioning, ventilation)', pct: 8, costCode: '11' },
+  { key: 'external', label: 'External works (paving, drainage, landscaping)', pct: 7, costCode: '12' },
+];
+const STANDARD_SHORT: Record<string, string> = { ASAQS: 'ASAQS', NIQS: 'NIQS BESMM4' };
 
 interface Takeoff {
   id: string;
@@ -38,7 +68,10 @@ interface Takeoff {
   format: string;
   totalElements: number;
   createdAt: string;
-  groups: { category: string; totals: { count: number; area_m2: number; volume_m3: number; length_m: number }; items: TakeoffItem[] }[];
+  standard: string | null;
+  meta: MeasureMeta | null;
+  canRemeasure: boolean;
+  groups: { category: string; cls: string | null; totals: { count: number; area_m2: number; volume_m3: number; length_m: number; weight_kg?: number }; items: TakeoffItem[] }[];
 }
 
 interface TakeoffSummary {
@@ -79,13 +112,33 @@ function expectedMs(file: File, timings: ConverterStatus['timings']) {
   return Math.max(4000, 3000 + mb * (same ?? any ?? rough));
 }
 
-const QTY: Record<TakeoffBasis, keyof Pick<TakeoffItem, 'area_m2' | 'volume_m3' | 'length_m' | 'count'>> = { AREA: 'area_m2', VOLUME: 'volume_m3', LENGTH: 'length_m', COUNT: 'count' };
+const QTY: Record<TakeoffBasis, keyof Pick<TakeoffItem, 'area_m2' | 'volume_m3' | 'length_m' | 'count' | 'weight_kg'>> = { AREA: 'area_m2', VOLUME: 'volume_m3', LENGTH: 'length_m', COUNT: 'count', WEIGHT: 'weight_kg' };
 const BASIS_OPTIONS = (Object.keys(TAKEOFF_BASIS_LABEL) as TakeoffBasis[]).map((b) => ({ value: b, label: TAKEOFF_BASIS_LABEL[b] }));
 
 /** Cost a BIM or CAD model: the converter measures every element group
  * (walls, slabs, columns…) and each group is priced as a work item, so the
  * build-ups multiply out into blocks, cement and labour automatically. */
-export function ModelTakeoffPanel({ estimateId, takeoffs, readOnly, onChanged }: { estimateId: string; takeoffs: TakeoffSummary[]; readOnly: boolean; onChanged: () => void }) {
+export function ModelTakeoffPanel({
+  estimateId,
+  takeoffs,
+  readOnly,
+  onChanged,
+  standard,
+  currency,
+  measuredWorks,
+  hasAllowances,
+}: {
+  estimateId: string;
+  takeoffs: TakeoffSummary[];
+  readOnly: boolean;
+  onChanged: () => void;
+  standard: { id: string; short: string };
+  currency: string;
+  measuredWorks: number;
+  hasAllowances: boolean;
+}) {
+  const [allowances, setAllowances] = useState<Record<string, { on: boolean; pct: string }>>(() => Object.fromEntries(ALLOWANCES.map((a) => [a.key, { on: false, pct: String(a.pct) }])));
+  const [showLeftOut, setShowLeftOut] = useState(false);
   const { authedFetch } = useAuth();
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<ConverterStatus | null>(null);
@@ -109,8 +162,13 @@ export function ModelTakeoffPanel({ estimateId, takeoffs, readOnly, onChanged }:
     const next: Record<string, RowChoice> = {};
     for (const g of t.groups) {
       for (const it of g.items) {
-        const s = it.suggestions.find((x) => !x.alreadyAdded) ?? null;
-        next[it.ref] = { include: Boolean(s), workItemId: s?.id ?? null, basis: s?.takeoffBasis ?? it.suggestedBasis, factor: '1' };
+        // Last time's match first (remembered), then the best suggestion.
+        const r = it.remembered && !it.suggestions.find((x) => x.id === it.remembered!.workItemId)?.alreadyAdded ? it.remembered : null;
+        const s = r ? null : (it.suggestions.find((x) => !x.alreadyAdded) ?? null);
+        const furniture = g.cls === 'FURNITURE';
+        next[it.ref] = r
+          ? { include: true, workItemId: r.workItemId, basis: r.basis, factor: String(r.factor) }
+          : { include: Boolean(s) && !furniture, workItemId: s?.id ?? null, basis: it.suggestedBasis ?? s?.takeoffBasis ?? 'COUNT', factor: '1' };
       }
     }
     setChoices(next);
@@ -210,6 +268,37 @@ export function ModelTakeoffPanel({ estimateId, takeoffs, readOnly, onChanged }:
     }
   }
 
+  async function remeasure() {
+    if (!open) return;
+    setBusy('remeasure');
+    setError(null);
+    try {
+      openTakeoff(await authedFetch<Takeoff>(`/estimates/${estimateId}/takeoffs/${open.id}/remeasure`, { method: 'POST' }));
+      setMessage(`Measured again to ${standard.short}. Lines already added keep their quantities.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not measure it again.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function addAllowances() {
+    const items = ALLOWANCES.filter((a) => allowances[a.key]?.on).map((a) => ({ label: a.label, pct: Number(allowances[a.key].pct) || 0, costCode: a.costCode }));
+    if (!items.length) return;
+    setBusy('allowances');
+    setError(null);
+    try {
+      await authedFetch(`/estimates/${estimateId}/allowances`, { method: 'POST', body: { items } });
+      setMessage(`${items.length} allowance${items.length === 1 ? '' : 's'} added to the bill of quantities.`);
+      setAllowances(Object.fromEntries(ALLOWANCES.map((a) => [a.key, { on: false, pct: String(a.pct) }])));
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not add the allowances.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const set = (ref: string, patch: Partial<RowChoice>) => setChoices((c) => ({ ...c, [ref]: { ...c[ref], ...patch } }));
   const selected = Object.values(choices).filter((c) => c.include && c.workItemId).length;
 
@@ -261,6 +350,44 @@ export function ModelTakeoffPanel({ estimateId, takeoffs, readOnly, onChanged }:
         )}
       </div>
 
+      {!readOnly && measuredWorks > 0 && (
+        <div className={cardClass}>
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">What the model doesn&apos;t hold</h3>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Models rarely hold foundations, services or external works. Add them as allowances: a share of the measured works ({currency} {measuredWorks.toLocaleString('en-GB', { maximumFractionDigits: 0 })}
+            ), as lump sums in the bill of quantities, until they are measured. The percentages are starting points for Setjeka&apos;s QS.
+            {hasAllowances && ' Some allowances are already in the bill.'}
+          </p>
+          <ul className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {ALLOWANCES.map((a) => {
+              const v = allowances[a.key];
+              return (
+                <li key={a.key} className="flex items-center gap-2 text-sm">
+                  <input id={`allow-${a.key}`} type="checkbox" checked={v.on} onChange={(e) => setAllowances({ ...allowances, [a.key]: { ...v, on: e.target.checked } })} className="accent-emerald-600" />
+                  <label htmlFor={`allow-${a.key}`} className="flex-1 text-slate-700 dark:text-slate-200">
+                    {a.label}
+                  </label>
+                  <input
+                    aria-label={`${a.label} percentage`}
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="any"
+                    value={v.pct}
+                    onChange={(e) => setAllowances({ ...allowances, [a.key]: { ...v, pct: e.target.value } })}
+                    className={`${inputClass} h-8 w-20 text-right`}
+                  />
+                  <span className="text-xs text-slate-400">%</span>
+                </li>
+              );
+            })}
+          </ul>
+          <button type="button" disabled={busy === 'allowances' || !Object.values(allowances).some((x) => x.on)} onClick={addAllowances} className={`${primaryButton} mt-3`}>
+            {busy === 'allowances' ? 'Adding…' : 'Add the ticked allowances'}
+          </button>
+        </div>
+      )}
+
       {open && (
         <div className={cardClass}>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -273,6 +400,47 @@ export function ModelTakeoffPanel({ estimateId, takeoffs, readOnly, onChanged }:
               </button>
             )}
           </div>
+          {open.meta ? (
+            <div className="mt-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-800/50 dark:text-slate-300">
+              <p>
+                Measured to <strong>{STANDARD_SHORT[open.meta.standard] ?? open.meta.standard}</strong>: <strong>{open.meta.measured}</strong> building elements from {open.meta.placed} placed objects (
+                {open.meta.rows.toLocaleString('en-GB')} rows in the file).
+                {open.meta.lengthUnit === 'mm' && ' Lengths, widths and heights converted from millimetres to metres.'}
+                {open.meta.openingsAddedBack.length > 0 &&
+                  ` Openings up to ${open.meta.rules.wallVoidMaxM2} m² not deducted: ${open.meta.openingsAddedBack.map((o) => `${o.count} in ${o.wall} (${o.area_m2} m²)`).join(', ')}.`}
+              </p>
+              <p className="mt-1">Rows marked with a dot (·) are worked out from the element: wall finishes on each face, slab edges, formwork, floor finishes.</p>
+              <button type="button" onClick={() => setShowLeftOut((v) => !v)} className="mt-1 font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+                {showLeftOut ? 'Hide' : 'Show'} what was left out ({open.meta.excluded.reduce((n, e) => n + e.count, 0)} objects{open.meta.unmeasured.length ? `, ${open.meta.unmeasured.length} with no quantities` : ''})
+              </button>
+              {showLeftOut && (
+                <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                  {open.meta.unmeasured.map((u) => (
+                    <li key={`u-${u.category}-${u.type}`} className="text-amber-700 dark:text-amber-400">
+                      {u.category}: {u.type} ({u.count}) has no quantities in the model; measure it by hand
+                    </li>
+                  ))}
+                  {open.meta.excluded.map((e) => (
+                    <li key={e.category}>
+                      {e.category.replace(/^OST_/, '')} ({e.count}): {e.reason}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!readOnly && open.canRemeasure && open.standard !== standard.id && (
+                <p className="mt-2 text-amber-700 dark:text-amber-400">
+                  This estimate now follows {standard.short}.{' '}
+                  <button type="button" disabled={busy === 'remeasure'} onClick={remeasure} className="font-medium underline">
+                    {busy === 'remeasure' ? 'Measuring…' : `Measure it again to ${standard.short}`}
+                  </button>
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+              This take-off was made before 28 Nov, with the converter&apos;s own grouping (lengths may be in millimetres). Upload the model again to measure it to {standard.short}.
+            </p>
+          )}
           {workItems.length === 0 && <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">There are no work items yet. Create build-ups in the Cost database, with model keywords, so they can be matched here.</p>}
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[960px] text-sm">
@@ -284,6 +452,7 @@ export function ModelTakeoffPanel({ estimateId, takeoffs, readOnly, onChanged }:
                   <th className="py-2 pr-2 text-right font-medium">Area m²</th>
                   <th className="py-2 pr-2 text-right font-medium">Volume m³</th>
                   <th className="py-2 pr-2 text-right font-medium">Length m</th>
+                  <th className="py-2 pr-2 text-right font-medium">Weight kg</th>
                   <th className="w-72 py-2 pr-2 font-medium">Price as work item</th>
                   <th className="w-36 py-2 pr-2 font-medium">Measured by</th>
                   <th className="w-20 py-2 pr-2 font-medium">× factor</th>
@@ -293,7 +462,7 @@ export function ModelTakeoffPanel({ estimateId, takeoffs, readOnly, onChanged }:
               {open.groups.map((g) => (
                 <tbody key={g.category}>
                   <tr className="bg-slate-50 dark:bg-slate-800/40">
-                    <td colSpan={10} className="px-2 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <td colSpan={11} className="px-2 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
                       {g.category}
                     </td>
                   </tr>
@@ -312,12 +481,16 @@ export function ModelTakeoffPanel({ estimateId, takeoffs, readOnly, onChanged }:
                         <td className="py-1.5 pr-2">
                           <span className="text-slate-800 dark:text-slate-100">{it.type}</span>
                           {it.material && <span className="ml-1 text-xs text-slate-400">{it.material}</span>}
+                          {it.thickness_mm ? <span className="ml-1 text-xs text-slate-400">{it.thickness_mm} mm</span> : null}
                           {added && <span className="ml-2 rounded bg-slate-100 px-1.5 text-[10px] text-slate-500 dark:bg-slate-800">already added</span>}
+                          {it.remembered && c.workItemId === it.remembered.workItemId && <span className="ml-2 rounded bg-emerald-50 px-1.5 text-[10px] text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">matched as last time</span>}
+                          {it.note && <span className="block text-[11px] text-slate-400">{it.note}</span>}
                         </td>
                         <td className="py-1.5 pr-2 text-right tabular-nums text-slate-500">{formatQty(it.count)}</td>
                         <td className="py-1.5 pr-2 text-right tabular-nums text-slate-500">{formatQty(it.area_m2)}</td>
                         <td className="py-1.5 pr-2 text-right tabular-nums text-slate-500">{formatQty(it.volume_m3)}</td>
                         <td className="py-1.5 pr-2 text-right tabular-nums text-slate-500">{formatQty(it.length_m)}</td>
+                        <td className="py-1.5 pr-2 text-right tabular-nums text-slate-500">{it.weight_kg ? formatQty(it.weight_kg) : '—'}</td>
                         <td className="py-1.5 pr-2">
                           <SearchPicker
                             aria-label={`Work item for ${it.type}`}
@@ -347,7 +520,7 @@ export function ModelTakeoffPanel({ estimateId, takeoffs, readOnly, onChanged }:
             </table>
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            Tip: use the factor for things the model measures once but you price more than once, e.g. × 2 to plaster both faces of a wall from its side area.
+            Tip: wall finishes are worked out for each face already; use the factor for anything else priced more than once, e.g. × 3 coats where a work item is per coat.
           </p>
           {!readOnly && (
             <div className="mt-3 flex justify-end">

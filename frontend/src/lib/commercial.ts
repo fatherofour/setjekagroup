@@ -1,7 +1,7 @@
 import type { Currency } from './projectMeta';
 
 export type ResourceType = 'MATERIAL' | 'LABOUR' | 'PLANT' | 'SUBCONTRACT' | 'OTHER';
-export type TakeoffBasis = 'AREA' | 'VOLUME' | 'LENGTH' | 'COUNT';
+export type TakeoffBasis = 'AREA' | 'VOLUME' | 'LENGTH' | 'COUNT' | 'WEIGHT';
 export type CostCodeCategory = 'WORKS' | 'CONSULTANTS' | 'PROCUREMENT' | 'OVERHEADS';
 
 export const RESOURCE_TYPE_LABEL: Record<ResourceType, string> = {
@@ -19,6 +19,7 @@ export const TAKEOFF_BASIS_LABEL: Record<TakeoffBasis, string> = {
   VOLUME: 'Volume (m³)',
   LENGTH: 'Length (m)',
   COUNT: 'Count (no.)',
+  WEIGHT: 'Weight (kg)',
 };
 
 export const COST_CODE_CATEGORY_LABEL: Record<CostCodeCategory, string> = {
@@ -90,6 +91,11 @@ export interface WorkItem {
   costCode: { id: string; code: string; name: string } | null;
   takeoffBasis: TakeoffBasis | null;
   takeoffKeywords: string[];
+  takeoffClasses?: string[];
+  takeoffDerived?: string | null;
+  minThicknessMm?: number | null;
+  maxThicknessMm?: number | null;
+  tradeSection?: string | null;
   isActive: boolean;
   components: { id: string; quantity: number; wastePct: number; notes: string | null; resource: { id: string; code: string; name: string; unit: string; type: ResourceType } }[];
   priced: PricedItem | null;
@@ -125,3 +131,65 @@ export function downloadCsv(filename: string, rows: (string | number | null | un
   a.click();
   URL.revokeObjectURL(url);
 }
+
+/** Building element classes a model take-off sorts elements into
+ * (backend estimates/bim/measure.ts). */
+export const ELEMENT_CLASS_LABEL: Record<string, string> = {
+  WALL: 'Walls',
+  CURTAIN_WALL: 'Curtain walls / shopfronts',
+  FLOOR: 'Floors and slabs',
+  ROOF: 'Roofs',
+  CEILING: 'Ceilings',
+  COLUMN: 'Concrete columns',
+  BEAM: 'Concrete beams',
+  STEEL: 'Structural steel',
+  FOUNDATION: 'Foundations',
+  STAIR: 'Stairs',
+  RAILING: 'Railings',
+  RAMP: 'Ramps',
+  DOOR: 'Doors',
+  WINDOW: 'Windows',
+  SANITARY: 'Sanitary fittings',
+  RAINWATER: 'Gutters / rainwater',
+  MEP: 'Services',
+  ROOM: 'Rooms',
+  GENERIC: 'Other items',
+  FURNITURE: 'Furniture',
+};
+
+/** Quantities worked out from an element, which a work item can price. */
+export const DERIVED_LABEL: Record<string, string> = {
+  FINISH_INT: 'Wall finishes, internal faces',
+  FINISH_EXT: 'Wall finishes, external faces',
+  FLOOR_FINISH: 'Floor finishes',
+  EDGE: 'Slab edges',
+  FORMWORK: 'Formwork',
+  SKIRTING: 'Skirtings',
+  CEILING_FINISH: 'Ceiling finishes (rooms)',
+  WALL_FINISH: 'Wall finishes (rooms)',
+};
+
+/** Trade sections (backend estimates/bim/standards.ts TradeKey). */
+export const TRADE_LABEL: Record<string, string> = {
+  PRELIMS: 'Preliminaries',
+  EARTHWORKS: 'Earthworks',
+  CONCRETE: 'Concrete, formwork and reinforcement',
+  MASONRY: 'Masonry / blockwork',
+  WATERPROOFING: 'Waterproofing',
+  ROOFING: 'Roofing',
+  CARPENTRY: 'Carpentry and joinery',
+  CEILINGS: 'Ceilings and partitions',
+  FLOOR_COVERINGS: 'Floor coverings',
+  IRONMONGERY: 'Ironmongery',
+  STEELWORK: 'Structural steelwork',
+  METALWORK: 'Metalwork',
+  PLASTERING: 'Plastering',
+  TILING: 'Tiling',
+  PLUMBING: 'Plumbing and drainage',
+  GLAZING: 'Glazing / windows and doors',
+  PAINTWORK: 'Paintwork',
+  ELECTRICAL: 'Electrical',
+  MECHANICAL: 'Mechanical',
+  EXTERNAL: 'External works',
+  PROVISIONAL: 'Provisional sums',
+};

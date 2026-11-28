@@ -46,6 +46,16 @@ interface Line {
   computedRate: number | null;
   overridden: boolean;
   missing: string[];
+  /** The trade section under the estimate's measurement standard. */
+  trade: string | null;
+}
+
+interface MeasurementRules {
+  wallVoidMaxM2: number;
+  finishVoidMaxM2: number;
+  formworkSeparate: boolean;
+  steelUnit: 't' | 'kg';
+  steelDensity: number;
 }
 
 interface Estimate {
@@ -62,6 +72,10 @@ interface Estimate {
   vatPct: number;
   setjekaFeePct: number;
   setjekaFeeAmount: number;
+  measurementStandard: string;
+  measurementRules: Partial<MeasurementRules> | null;
+  standard: { id: string; name: string; short: string; body: string; country: string; trades: { key: string; heading: string }[]; notes: string[]; rules: MeasurementRules };
+  standards: { id: string; short: string; name: string; country: string; rules: MeasurementRules }[];
   finalisedAt: string | null;
   regionId: string;
   region: { id: string; name: string; currency: string };
@@ -382,6 +396,8 @@ export default function EstimatePage() {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [settings, setSettings] = useState<Record<string, string>>({});
+  // The bill grouped by cost code, or by the measurement standard's trades.
+  const [groupBy, setGroupBy] = useState<'code' | 'trade'>('code');
 
   const load = useCallback(() => {
     authedFetch<Estimate>(`/estimates/${id}`)
@@ -398,6 +414,11 @@ export default function EstimatePage() {
           vatPct: String(e.vatPct),
           setjekaFeePct: String(e.setjekaFeePct ?? 0),
           setjekaFeeAmount: String(e.setjekaFeeAmount ?? 0),
+          measurementStandard: e.measurementStandard,
+          wallVoidMaxM2: String(e.standard.rules.wallVoidMaxM2),
+          finishVoidMaxM2: String(e.standard.rules.finishVoidMaxM2),
+          formworkSeparate: e.standard.rules.formworkSeparate ? 'yes' : 'no',
+          steelUnit: e.standard.rules.steelUnit,
         });
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Failed to load the estimate.'));
@@ -414,15 +435,19 @@ export default function EstimatePage() {
   const grouped = useMemo(() => {
     if (!estimate) return [];
     const map = new Map<string, { label: string; code: string; lines: Line[]; total: number }>();
+    const trades = estimate.standard.trades;
     for (const l of estimate.lines) {
-      const key = l.costCode?.id ?? '__none__';
-      if (!map.has(key)) map.set(key, { label: costCodeLabel(l.costCode), code: l.costCode?.code ?? 'zz', lines: [], total: 0 });
+      const tIndex = trades.findIndex((t) => t.key === l.trade);
+      const key = groupBy === 'trade' ? (l.trade ?? '__none__') : (l.costCode?.id ?? '__none__');
+      const label = groupBy === 'trade' ? (tIndex >= 0 ? trades[tIndex].heading : 'Not assigned to a trade') : costCodeLabel(l.costCode);
+      const order = groupBy === 'trade' ? (tIndex >= 0 ? String(tIndex).padStart(2, '0') : 'zz') : (l.costCode?.code ?? 'zz');
+      if (!map.has(key)) map.set(key, { label, code: order, lines: [], total: 0 });
       const g = map.get(key)!;
       g.lines.push(l);
       g.total += l.amount;
     }
     return [...map.values()].sort((a, b) => a.code.localeCompare(b.code));
-  }, [estimate]);
+  }, [estimate, groupBy]);
 
   async function action(path: string, confirmText?: string) {
     if (confirmText && !confirm(confirmText)) return;
@@ -460,7 +485,19 @@ export default function EstimatePage() {
           vatPct: num(settings.vatPct),
           setjekaFeePct: num(settings.setjekaFeePct),
           setjekaFeeAmount: num(settings.setjekaFeeAmount),
+          measurementStandard: settings.measurementStandard,
         });
+        // Only the rules that differ from the chosen standard's are kept as
+        // the estimate's own.
+        const std = estimate?.standards.find((s) => s.id === settings.measurementStandard)?.rules;
+        if (std) {
+          const own: Record<string, unknown> = {};
+          if (num(settings.wallVoidMaxM2) !== std.wallVoidMaxM2) own.wallVoidMaxM2 = num(settings.wallVoidMaxM2);
+          if (num(settings.finishVoidMaxM2) !== std.finishVoidMaxM2) own.finishVoidMaxM2 = num(settings.finishVoidMaxM2);
+          if ((settings.formworkSeparate === 'yes') !== std.formworkSeparate) own.formworkSeparate = settings.formworkSeparate === 'yes';
+          if (settings.steelUnit !== std.steelUnit) own.steelUnit = settings.steelUnit;
+          body.measurementRules = Object.keys(own).length ? own : null;
+        }
       }
       setEstimate(await authedFetch<Estimate>(`/estimates/${id}`, { method: 'PATCH', body }));
       setMessage('Settings saved.');
@@ -510,7 +547,8 @@ export default function EstimatePage() {
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">{estimate.name}</h1>
           <p className="mt-0.5 text-sm text-slate-500">
-            <span className="font-mono text-xs">{estimate.reference}</span> · priced in {estimate.region.name} ({cur})
+            <span className="font-mono text-xs">{estimate.reference}</span> · priced in {estimate.region.name} ({cur}) · measured to{' '}
+            <span title={`${estimate.standard.name} (${estimate.standard.body})`}>{estimate.standard.short}</span>
             {estimate.project && (
               <>
                 {' · '}
@@ -597,6 +635,27 @@ export default function EstimatePage() {
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
           <div className={`${cardClass} space-y-3`}>
             {!readOnly && <AddLineForm estimate={estimate} codes={codes} onAdded={setEstimate} />}
+            {estimate.lines.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                Group the bill by
+                {(
+                  [
+                    ['code', 'Cost code'],
+                    ['trade', `${estimate.standard.short} trade sections`],
+                  ] as const
+                ).map(([v, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={groupBy === v}
+                    onClick={() => setGroupBy(v)}
+                    className={`rounded-full px-2.5 py-1 font-medium ${groupBy === v ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
             {estimate.lines.length === 0 ? (
               <p className="text-sm text-slate-400">No lines yet. Add work items by hand, or measure them from a model on the &ldquo;Cost from model&rdquo; tab.</p>
             ) : (
@@ -712,7 +771,18 @@ export default function EstimatePage() {
         </div>
       )}
 
-      {tab === 'model' && <ModelTakeoffPanel estimateId={estimate.id} takeoffs={estimate.takeoffs} readOnly={readOnly} onChanged={load} />}
+      {tab === 'model' && (
+        <ModelTakeoffPanel
+          estimateId={estimate.id}
+          takeoffs={estimate.takeoffs}
+          readOnly={readOnly}
+          onChanged={load}
+          standard={{ id: estimate.standard.id, short: estimate.standard.short }}
+          currency={cur}
+          measuredWorks={estimate.lines.filter((l) => !(l.description ?? '').startsWith('Allowance:')).reduce((s, l) => s + l.amount, 0)}
+          hasAllowances={estimate.lines.some((l) => (l.description ?? '').startsWith('Allowance:'))}
+        />
+      )}
 
       {tab === 'settings' && (
         <form onSubmit={saveSettings} className={`${cardClass} grid grid-cols-1 gap-3 sm:grid-cols-4`}>
@@ -758,6 +828,80 @@ export default function EstimatePage() {
             </label>
             <textarea id="set-desc" className={`${inputClass} h-20 resize-y py-2`} value={settings.description ?? ''} onChange={(e) => setSettings({ ...settings, description: e.target.value })} />
           </div>
+          <fieldset className="rounded-lg border border-slate-200 p-3 sm:col-span-4 dark:border-slate-700">
+            <legend className="px-1 text-sm font-semibold text-slate-800 dark:text-slate-100">Measurement standard</legend>
+            <p className="mb-2 text-xs text-slate-500">
+              The rules the model take-off is measured to, and the trade sections the bill can be grouped into. South African estimates default to ASAQS, Nigerian to NIQS. Setjeka&apos;s QS
+              should confirm the rule values; change one here to override the standard for this estimate.
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+              <div className="sm:col-span-2">
+                <label className={labelClass} htmlFor="set-standard">
+                  Standard
+                </label>
+                <Select
+                  id="set-standard"
+                  disabled={readOnly}
+                  value={settings.measurementStandard ?? 'ASAQS'}
+                  onChange={(v) => {
+                    const r = estimate.standards.find((s) => s.id === v)?.rules;
+                    setSettings({ ...settings, measurementStandard: v, ...(r ? { wallVoidMaxM2: String(r.wallVoidMaxM2), finishVoidMaxM2: String(r.finishVoidMaxM2), formworkSeparate: r.formworkSeparate ? 'yes' : 'no', steelUnit: r.steelUnit } : {}) });
+                  }}
+                  options={estimate.standards.map((s) => ({ value: s.id, label: `${s.short}: ${s.name} (${s.country})` }))}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="set-wallvoid">
+                  Openings not deducted from walls, up to (m²)
+                </label>
+                <input id="set-wallvoid" disabled={readOnly} type="number" min={0} step="any" className={inputClass} value={settings.wallVoidMaxM2 ?? ''} onChange={(e) => setSettings({ ...settings, wallVoidMaxM2: e.target.value })} />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="set-finishvoid">
+                  …and from wall finishes, up to (m²)
+                </label>
+                <input id="set-finishvoid" disabled={readOnly} type="number" min={0} step="any" className={inputClass} value={settings.finishVoidMaxM2 ?? ''} onChange={(e) => setSettings({ ...settings, finishVoidMaxM2: e.target.value })} />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="set-formwork">
+                  Formwork
+                </label>
+                <Select
+                  id="set-formwork"
+                  disabled={readOnly}
+                  value={settings.formworkSeparate ?? 'yes'}
+                  onChange={(v) => setSettings({ ...settings, formworkSeparate: v })}
+                  options={[
+                    { value: 'yes', label: 'Measured separately (m²)' },
+                    { value: 'no', label: 'Included with the concrete' },
+                  ]}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="set-steel">
+                  Steel and reinforcement in
+                </label>
+                <Select
+                  id="set-steel"
+                  disabled={readOnly}
+                  value={settings.steelUnit ?? 't'}
+                  onChange={(v) => setSettings({ ...settings, steelUnit: v })}
+                  options={[
+                    { value: 't', label: 'Tonnes' },
+                    { value: 'kg', label: 'Kilograms' },
+                  ]}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+            <ul className="mt-2 list-disc pl-5 text-xs text-slate-500">
+              {estimate.standard.notes.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+          </fieldset>
           <div className="sm:col-span-4">
             <button type="submit" disabled={busy === 'settings'} className={primaryButton}>
               {busy === 'settings' ? 'Saving…' : 'Save settings'}

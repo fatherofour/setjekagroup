@@ -2921,6 +2921,8 @@ enum TakeoffBasis {
   VOLUME
   LENGTH
   COUNT
+  // Steel by weight, in kg (28 Nov 2026).
+  WEIGHT
 }
 
 // A titled pricing region, e.g. "Nigeria - Lagos". Prices are per region,
@@ -3015,9 +3017,20 @@ model WorkItem {
   // Words matched against BIM/CAD categories and type names to suggest
   // this item during a model takeoff, e.g. ["wall", "IfcWall"].
   takeoffKeywords String[]            @default([])
+  // Matching by the element's properties (28 Nov 2026): the building
+  // element classes it prices (WALL, FLOOR...), the worked-out quantity it
+  // prices (FINISH_INT, FORMWORK...; none for the element itself), and the
+  // thickness range it suits.
+  takeoffClasses  String[]            @default([])
+  takeoffDerived  String?
+  minThicknessMm  Int?
+  maxThicknessMm  Int?
+  // The bill's trade section (bim/standards.ts TradeKey).
+  tradeSection    String?
   isActive        Boolean             @default(true)
   components      WorkItemComponent[]
   lines           EstimateLine[]
+  takeoffMappings TakeoffMapping[]
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
 }
@@ -3082,6 +3095,11 @@ model Estimate {
   /// amount, or both. Added after contingency, before VAT.
   setjekaFeePct     Float           @default(0)
   setjekaFeeAmount  Float           @default(0)
+  /// The measurement standard the take-offs follow: ASAQS (South Africa) or
+  /// NIQS (Nigeria, BESMM4), with any of the estimate's own rule overrides
+  /// (bim/standards.ts; 28 Nov 2026).
+  measurementStandard String        @default("ASAQS")
+  measurementRules    Json?
   // Set when finalised: every line's rate is frozen at that moment so a
   // later price update doesn't change a final estimate.
   finalisedAt       DateTime?
@@ -3140,6 +3158,12 @@ model ModelTakeoff {
   format        String
   totalElements Int
   groups        Json
+  /// The converter's raw rows (gzip JSON on disk), so the take-off can be
+  /// measured again, e.g. to another standard, without converting again;
+  /// the standard it was measured to; and what was kept and left out.
+  rawFile       String?
+  standard      String?
+  meta          Json?
   /// The file's size and how long the converter took (27 Nov), so the next
   /// upload's progress bar can estimate the reading step.
   fileSize      Int?
@@ -5549,4 +5573,23 @@ model DayworkSheet {
   // Numbered per contract, so each contract starts at DW-001.
   @@unique([contractId, sequence])
   @@index([projectId])
+}
+
+// A model element type matched to a work item, remembered for the next
+// take-off (28 Nov 2026): the same type in the next model is matched for
+// the person, with the same basis and factor.
+model TakeoffMapping {
+  id         String       @id @default(uuid())
+  // "<class>|<type name, normalised>|<derived quantity or nothing>"
+  matchKey   String
+  workItemId String
+  workItem   WorkItem     @relation(fields: [workItemId], references: [id], onDelete: Cascade)
+  basis      TakeoffBasis
+  factor     Float        @default(1)
+  uses       Int          @default(1)
+  updatedAt  DateTime     @updatedAt
+  createdAt  DateTime     @default(now())
+
+  @@unique([matchKey, workItemId])
+  @@index([matchKey])
 }
