@@ -388,8 +388,17 @@ export class EstimatesService {
     if (!t) throw new NotFoundException('Takeoff not found');
     const items = await this.prisma.workItem.findMany({
       where: { isActive: true },
-      select: { id: true, code: true, name: true, unit: true, takeoffBasis: true, takeoffKeywords: true, takeoffClasses: true, takeoffDerived: true, minThicknessMm: true, maxThicknessMm: true },
+      select: {
+        id: true, code: true, name: true, unit: true, takeoffBasis: true, takeoffKeywords: true, takeoffClasses: true, takeoffDerived: true, minThicknessMm: true, maxThicknessMm: true,
+        components: { select: { resourceId: true } },
+      },
     });
+    // Work items fully priced in the estimate's region rank first, so a
+    // South African estimate suggests South African build-ups and a
+    // Nigerian one Nigerian (28 Nov 2026).
+    const est = await this.prisma.estimate.findUniqueOrThrow({ where: { id }, select: { regionId: true } });
+    const prices = await this.costs.regionPrices(est.regionId);
+    const pricedHere = new Set(items.filter((w) => w.components.length && w.components.every((c) => prices.has(c.resourceId))).map((w) => w.id));
     const groups = t.groups as unknown as ModelGroup[];
     const keys = groups.flatMap((g) => g.items.map((it) => matchKey(g.cls, it.type, it.derived)));
     const mappings = await this.prisma.takeoffMapping.findMany({ where: { matchKey: { in: keys } }, orderBy: [{ uses: 'desc' }, { updatedAt: 'desc' }] });
@@ -421,7 +430,10 @@ export class EstimatesService {
           const key = matchKey(g.cls, it.type, it.derived);
           const remembered = mappings.find((m) => m.matchKey === key && items.some((w) => w.id === m.workItemId)) ?? null;
           const ranked = items
-            .map((w) => ({ w, score: suitability(w, g.cls as ElementClass | undefined, { type: it.type, material: it.material, derived: (it.derived ?? null) as never, thickness_mm: it.thickness_mm ?? null }, g.category) }))
+            .map((w) => {
+              const fit = suitability(w, g.cls as ElementClass | undefined, { type: it.type, material: it.material, derived: (it.derived ?? null) as never, thickness_mm: it.thickness_mm ?? null }, g.category);
+              return { w, score: fit > 0 ? fit + (pricedHere.has(w.id) ? 20 : 0) : 0 };
+            })
             .filter((x) => x.score > 0 || x.w.id === remembered?.workItemId)
             .sort((a, b) => (b.w.id === remembered?.workItemId ? 1 : 0) - (a.w.id === remembered?.workItemId ? 1 : 0) || b.score - a.score);
           return {

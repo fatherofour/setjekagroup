@@ -163,10 +163,13 @@ export function ModelTakeoffPanel({
     for (const g of t.groups) {
       for (const it of g.items) {
         // Last time's match first (remembered), then the best suggestion.
+        const already = it.suggestions.find((x) => x.alreadyAdded) ?? null;
         const r = it.remembered && !it.suggestions.find((x) => x.id === it.remembered!.workItemId)?.alreadyAdded ? it.remembered : null;
         const s = r ? null : (it.suggestions.find((x) => !x.alreadyAdded) ?? null);
         const furniture = g.cls === 'FURNITURE';
-        next[it.ref] = r
+        next[it.ref] = already
+          ? { include: false, workItemId: already.id, basis: it.remembered?.basis ?? it.suggestedBasis ?? already.takeoffBasis ?? 'COUNT', factor: String(it.remembered?.factor ?? 1) }
+          : r
           ? { include: true, workItemId: r.workItemId, basis: r.basis, factor: String(r.factor) }
           : { include: Boolean(s) && !furniture, workItemId: s?.id ?? null, basis: it.suggestedBasis ?? s?.takeoffBasis ?? 'COUNT', factor: '1' };
       }
@@ -362,21 +365,23 @@ export function ModelTakeoffPanel({
             {ALLOWANCES.map((a) => {
               const v = allowances[a.key];
               return (
-                <li key={a.key} className="flex items-center gap-2 text-sm">
+                <li key={a.key} className="flex items-center gap-2 rounded-md border border-slate-100 px-2 py-1.5 text-sm dark:border-slate-800">
                   <input id={`allow-${a.key}`} type="checkbox" checked={v.on} onChange={(e) => setAllowances({ ...allowances, [a.key]: { ...v, on: e.target.checked } })} className="accent-emerald-600" />
                   <label htmlFor={`allow-${a.key}`} className="flex-1 text-slate-700 dark:text-slate-200">
                     {a.label}
                   </label>
-                  <input
-                    aria-label={`${a.label} percentage`}
-                    type="number"
-                    min={0}
-                    max={100}
-                    step="any"
-                    value={v.pct}
-                    onChange={(e) => setAllowances({ ...allowances, [a.key]: { ...v, pct: e.target.value } })}
-                    className={`${inputClass} h-8 w-20 text-right`}
-                  />
+                  <span className="w-20 shrink-0">
+                    <input
+                      aria-label={`${a.label} percentage`}
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="any"
+                      value={v.pct}
+                      onChange={(e) => setAllowances({ ...allowances, [a.key]: { ...v, pct: e.target.value } })}
+                      className={`${inputClass} h-8 text-right`}
+                    />
+                  </span>
                   <span className="text-xs text-slate-400">%</span>
                 </li>
               );
