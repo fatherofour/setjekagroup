@@ -6,6 +6,11 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { SignoffService, type RequestMeta } from '../signoff/signoff.service.js';
 import { OUTCOME_LABEL, isApproval, resolveOutcome, type DecisionDto } from '../signoff/dto/decision.dto.js';
 import { formatDay } from '../common/dates.js';
+import { copyFileSync, existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { signoffRootDir } from '../signoff/signoff.service.js';
+import { uploadRootDir } from '../compliance-records/upload.util.js';
 
 const INCLUDE = {
   requestedBy: { select: { id: true, fullName: true } },
@@ -144,6 +149,7 @@ export class InvestmentDecisionsService {
       ],
     });
     const now = new Date();
+    await this.fileSigned(opportunityId, decision.id, record.id, `Investment decision — ${OUTCOME_LABEL[outcome]} (signed)`, userId);
     await this.prisma.investmentDecision.update({
       where: { id: decision.id },
       data: { status: isApproval(outcome) ? 'APPROVED' : 'REJECTED', outcome, decidedById: userId, decidedAt: now, decisionComment: comment ?? null, approvalRecordId: record.id },
@@ -162,6 +168,23 @@ export class InvestmentDecisionsService {
       });
     }
     return this.findAll(opportunityId);
+  }
+
+  /** Files a signed copy in the development's documents (on the server
+   * for now; SharePoint once it is connected), where Setjeka sees it in
+   * the Documents tab and the client in their portal. */
+  async fileSigned(opportunityId: string, decisionId: string, recordId: string, title: string, signerId: string) {
+    const r = await this.prisma.approvalRecord.findUnique({ where: { id: recordId } });
+    if (!r?.signedFilename) return null;
+    if (await this.prisma.opportunityDocument.findFirst({ where: { opportunityId, linkType: 'SIGNED_DECISION', linkId: decisionId } })) return null;
+    const source = join(signoffRootDir('signed'), r.signedFilename);
+    if (!existsSync(source)) return null;
+    const storedName = `${randomUUID()}.pdf`;
+    copyFileSync(source, join(uploadRootDir(), storedName));
+    const safe = title.replace(/[^\w\- ().]+/g, '').trim() || 'Signed decision';
+    return this.prisma.opportunityDocument.create({
+      data: { opportunityId, title, linkType: 'SIGNED_DECISION', linkId: decisionId, storedName, originalFilename: `${safe}.pdf`, mimeType: 'application/pdf', size: statSync(source).size, uploadedById: signerId },
+    });
   }
 
   /** The latest decision, if the client approved it: what lets Setjeka move

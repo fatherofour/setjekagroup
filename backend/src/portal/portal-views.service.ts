@@ -4,6 +4,9 @@ import type { VendorQuoteDto } from './dto/vendor-quote.dto.js';
 import { resolveQuoteItems } from '../rfqs/quote-items.js';
 import { computeViability } from '../inception/viability.js';
 import { markMilestone, milestoneStatus } from '../opportunities/milestones.js';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { uploadRootDir } from '../compliance-records/upload.util.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -81,6 +84,8 @@ export class PortalViewsService {
         },
         businessCases: { where: { isPreferred: true } },
         milestones: { select: { id: true, name: true, baselineDate: true, targetDate: true, actualDate: true }, orderBy: { sortOrder: 'asc' } },
+        // The signed documents filed for the client (28 Nov 2026).
+        documents: { where: { linkType: 'SIGNED_DECISION' }, select: { id: true, title: true, createdAt: true, size: true }, orderBy: { createdAt: 'desc' } },
         // No snapshot: it carries Setjeka's consultant fees.
         decisions: {
           select: { id: true, status: true, outcome: true, requestComment: true, createdAt: true, decidedAt: true, decisionComment: true, approvalRecordId: true, requestedBy: { select: { fullName: true } }, decidedBy: { select: { fullName: true } } },
@@ -98,6 +103,17 @@ export class PortalViewsService {
       businessCase: bc ? { name: bc.name, revenueMode: bc.revenueMode, targetProfitPct: bc.targetProfitPct, result: computeViability(bc) } : null,
       milestones: milestones.map((m) => ({ ...m, ...milestoneStatus(m) })),
     };
+  }
+
+  /** A signed document on the client's own development (only those filed
+   * for them: the signed decisions). */
+  async clientSignedDocument(userId: string, opportunityId: string, docId: string) {
+    const clientId = await this.callerClientId(userId);
+    const doc = await this.prisma.opportunityDocument.findFirst({ where: { id: docId, opportunityId, linkType: 'SIGNED_DECISION', opportunity: { clientId } } });
+    if (!doc) throw new NotFoundException('Document not found');
+    const path = join(uploadRootDir(), doc.storedName);
+    if (!existsSync(path)) throw new NotFoundException('The file is missing');
+    return { path, filename: doc.originalFilename };
   }
 
   /** PROCSA 0.3 "Formalise Client's Vision": the client confirms the vision

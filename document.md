@@ -4448,6 +4448,20 @@ The estimate's floor area is 1,000 m², but the model's floor slabs total about 
 
 The script is idempotent: work items and resources are upserted by code, and existing model lines are not duplicated.
 
+### 2.63 Signed decisions filed in the development's documents; a shorter certificate (2026-11-28)
+
+The user, after Midrand's client signed: the record, IP, fingerprint and "check it at" lines aren't needed on the signed document. Signed documents should be kept in the server's document folders for now (SharePoint once connected), and be visible to both the client and Setjeka.
+
+- **The certificate (all sign-offs)** no longer prints the record number, IP address, electronic-signature statement, fingerprint line or link. The QR code stays: scanning it opens the public verification page. The platform's record keeps the rest, and the SHA-256 is still stored.
+- **Filed on signing.** The client's signed investment decision is copied into the development's Documents, as "Investment decision — <outcome> (signed)" with link type `SIGNED_DECISION`.
+  - Setjeka sees it in the Documents tab, marked "Client's signed decision".
+  - The client sees it on their development's page, under **Signed documents** (`GET /client-portal/opportunities/:id/documents/:docId/file`).
+  - It can't be deleted.
+  - On Move to Inception, it is also filed in the project's documents (2.61).
+- **Midrand:** its signed decision, made before this change, was filed the same way. Its PDF keeps the old footer, because rewriting it would break the stored fingerprint.
+- **Storage:** on the server's upload folder. SharePoint is still not connected (confirm-with-setjeka.md).
+- **Checked:** 30 of 30 on `e2e/client-decision-journey.mjs`. The new checks: the rejection is filed in the documents, the client sees it and opens it, and it can't be deleted.
+
 ## 3. Frontend (Next.js)
 
 ### 3.1 App shell

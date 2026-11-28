@@ -154,19 +154,9 @@ async function addCertificatePage(doc: PDFDocument, d: SignOffDetails) {
     });
   }
 
-  const foot = [
-    `Record ${d.recordId}${d.ipAddress ? ` · from ${d.ipAddress}` : ''}`,
-    'This electronic signature was applied in the Setjeka platform by the signer named above, after signing in to their own account.',
-    'The platform keeps a fingerprint (SHA-256) of this file against the record, so any later change to it can be detected.',
-    ...(d.verifyUrl ? [`Check it at ${d.verifyUrl}`] : []),
-  ];
-  let fy = 70;
-  for (const line of foot.reverse()) {
-    for (const l of wrap(regular, line, 8, right - left).reverse()) {
-      page.drawText(l, { x: left, y: fy, size: 8, font: regular, color: MUTED });
-      fy += 11;
-    }
-  }
+  // The record number, address, fingerprint and link are kept on the
+  // platform's record, not printed (the user, 28 Nov 2026): the QR code
+  // above is how a reader checks the paper.
 }
 
 /** The approval stamp on the first page of the signed file itself. Placed

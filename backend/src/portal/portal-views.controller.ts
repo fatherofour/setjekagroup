@@ -31,6 +31,15 @@ export class ClientPortalController {
     return this.views.clientOpportunity(user.sub, id);
   }
 
+  /** A signed document filed on the client's own development. */
+  @Get('opportunities/:id/documents/:docId/file')
+  async signedDocument(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Param('docId') docId: string, @Res() res: Response) {
+    const f = await this.views.clientSignedDocument(user.sub, id, docId);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(f.filename)}"`);
+    createReadStream(f.path).pipe(res);
+  }
+
   @Get('opportunities/:id/signed/:recordId')
   async signedDecision(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Param('recordId') recordId: string, @Res() res: Response) {
     const f = await this.signoff.opportunitySignedFile(id, user.sub, recordId);

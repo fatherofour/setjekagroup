@@ -74,6 +74,8 @@ export class OpportunityDocumentsService {
 
   async remove(opportunityId: string, id: string) {
     const doc = await this.findOne(opportunityId, id);
+    // The client's signed decisions are a record: kept (28 Nov 2026).
+    if (doc.linkType === 'SIGNED_DECISION') throw new BadRequestException("The client's signed decision is kept as a record and can't be deleted");
     await this.prisma.opportunityDocument.delete({ where: { id } });
     const path = join(uploadRootDir(), doc.storedName);
     if (existsSync(path)) unlinkSync(path);

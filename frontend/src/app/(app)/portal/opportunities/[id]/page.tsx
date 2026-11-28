@@ -49,6 +49,7 @@ interface ClientOpportunity {
     result: { totalDevelopmentCost: number; grossDevelopmentValue: number; profitOnCostPct: number | null; yieldOnCostPct: number | null; viable: boolean };
   } | null;
   milestones: { id: string; name: string; targetDate: string | null; actualDate: string | null; status: string }[];
+  documents?: { id: string; title: string; createdAt: string; size: number }[];
   decisions: {
     id: string;
     status: 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -167,6 +168,27 @@ export default function ClientPortalOpportunityPage() {
               <FileSignature size={14} /> Open the signed copy
             </button>
           )}
+        </div>
+      )}
+      {(o.documents?.length ?? 0) > 0 && (
+        <div className={cardClass}>
+          <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <FileSignature size={14} />
+            Signed documents
+          </h2>
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {o.documents!.map((d) => (
+              <li key={d.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate text-slate-800 dark:text-slate-100">{d.title}</span>
+                  <span className="text-xs text-slate-500">Filed {formatDate(d.createdAt)}</span>
+                </span>
+                <button type="button" onClick={() => openSignedPath(`/client-portal/opportunities/${o.id}/documents/${d.id}/file`, accessToken)} className="shrink-0 font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+                  Open
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {decidingId && (

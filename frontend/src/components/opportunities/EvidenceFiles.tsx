@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth-context';
 import { ApiError, apiFetchBlobUrl } from '@/lib/api-client';
 import { DocumentPreviewModal } from '@/components/ui/DocumentPreviewModal';
 
-export type EvidenceLink = 'APPROVAL' | 'SITE' | 'MARKET_RESEARCH' | 'PAYMENT' | 'BUSINESS_CASE';
+export type EvidenceLink = 'APPROVAL' | 'SITE' | 'MARKET_RESEARCH' | 'PAYMENT' | 'BUSINESS_CASE' | 'SIGNED_DECISION';
 
 export interface EvidenceDoc {
   id: string;
@@ -26,6 +26,7 @@ const LINK_LABEL: Record<EvidenceLink, string> = {
   MARKET_RESEARCH: 'Market research',
   PAYMENT: 'Payment',
   BUSINESS_CASE: 'Business case',
+  SIGNED_DECISION: "Client's signed decision",
 };
 
 const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
