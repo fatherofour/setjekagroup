@@ -4378,6 +4378,76 @@ The user's rule: the client approves the investment decision and signs it off, w
   - The decision card opens the sign dialog, which ends with "Recorded as Approved with comments" and a signed-copy button.
   - Setjeka's panel shows the client's answer and Move to Approved, and the history names the client's approval.
 
+### 2.62 Setjeka's fee on an estimate, the first work items, and Midrand priced from its model (2026-11-28)
+
+**Setjeka's own fee.** The user: "Setjeka also has her own charge for each project".
+- Each estimate now has **Setjeka's fee % (of construction cost)** and **Setjeka's fixed fee**, in Settings. Either or both can be used.
+- The fee is worked out on works + preliminaries + overheads & profit, not on contingency. It sits after contingency and before VAT, as its own line in the summary and the CSV.
+- When an estimate is adopted as the project budget, the fee goes to cost code 20 Professional fees.
+- Migration: `20261128100000_setjeka_fee`.
+- **The rate isn't known yet:** no Setjeka document states it. Until it is set, the line reads "Setjeka fee (set it in Settings)" at 0.
+
+**The first work items (on the server, 28 Nov).** Fourteen build-ups were created:
+
+| Code | Item | Unit |
+|---|---|---|
+| WI-WALL-BRK | One-brick wall, plastered both sides | m² |
+| WI-PAINT-WALL | Emulsion paint, three coats | m² |
+| WI-SLAB-150 | Concrete surface bed | m³ |
+| WI-RC-FRAME | Reinforced concrete columns and beams | m³ |
+| WI-ROOF-CT | Concrete tile roof on trusses | m² |
+| WI-CEIL-GYP | Gypsum ceiling | m² |
+| WI-FLR-TILE | Floor tiling | m² |
+| WI-GLAZ-ALU | Shopfront / curtain wall glazing | m² |
+| WI-DOOR-INT | Internal door | no. |
+| WI-DOOR-ALU | Aluminium glazed door | no. |
+| WI-WIN-ALU | Aluminium window | no. |
+| WI-SAN-WC | WC | no. |
+| WI-SAN-BASIN | Basin | no. |
+| WI-SAN-URINAL | Urinal | no. |
+
+- Each has model keywords, so it is suggested on a take-off.
+- They use the sourced South African prices already in the cost database: cement, bricks, sand, stone, ready-mix, rebar, mesh, roof tiles, pine, paint, floor tiles, and the Bargaining Council labour rates.
+- **Eight resources had no price.** Each was given an indicative allowance, with its source marked as "not a quote; Setjeka's QS to replace":
+  - M-GYP-BRD R95/m²
+  - M-GLZ-ALU R3,200/m²
+  - M-DOOR-INT R2,600
+  - M-DOOR-ALU R9,500
+  - M-WIN-ALU R3,800
+  - M-SAN-WC R2,800
+  - M-SAN-BAS R3,200
+  - M-SAN-URN R4,500
+- The quantities per unit are typical allowances for the QS to check.
+
+**Midrand priced from its model.** Thirty-two lines were added from Office_220517.rvt through the normal take-off apply, every one priced:
+- walls by area, with paint at × 2 for both faces;
+- shopfront glazing by area;
+- slabs by volume, and floor tiles by area;
+- the roof and ceiling by area;
+- columns and beams by volume;
+- doors, windows and sanitaryware by count.
+
+Works total: **R1,216,558**.
+
+| Cost code | Amount |
+|---|---|
+| 04 Concrete frame & slabs | R278,232 |
+| 05 Masonry & walling | R170,421 |
+| 06 Roofing | R105,929 |
+| 07 Doors & windows | R347,204 |
+| 08 Finishes | R276,953 |
+| 09 Plumbing & drainage | R37,818 |
+
+**What the figure leaves out:**
+- Anything the model doesn't measure: foundations, electrical, plumbing pipework, mechanical, external works.
+- The curtain wall panels, because they would double-count the shopfront walls.
+- The many Revit types with no quantities.
+- Preliminaries, overheads & profit, contingency, VAT and Setjeka's fee, all 0% on this estimate.
+
+The estimate's floor area is 1,000 m², but the model's floor slabs total about 549 m².
+
+The script is idempotent: work items and resources are upserted by code, and existing model lines are not duplicated.
+
 ## 3. Frontend (Next.js)
 
 ### 3.1 App shell

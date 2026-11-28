@@ -124,6 +124,9 @@ These were built on the user's go-ahead; the scope is still to confirm (1.1).
 
 ## 5. Known limits to be aware of
 
+- **Setjeka's fee on estimates (28 Nov).** Each estimate has a Setjeka fee: a percentage of construction cost, a fixed amount, or both. **What is Setjeka's usual charge, and on what basis?** It is 0 until set.
+- **First work items and eight indicative prices (28 Nov).** The 14 work items used to price the Midrand model are typical build-ups. Doors, windows, glazing, sanitaryware and ceiling boards carry indicative allowances, not quotes. Setjeka's QS should check the build-ups and replace those prices (Commercial › Cost database).
+- **Model lengths look like millimetres (28 Nov).** In the Revit take-off, lengths labelled metres are about 1,000 times too large (e.g. 85,025 m for one wall type). Price by area, volume or count until this is fixed.
 - **The client now makes the investment decision (28 Nov).** Setjeka sends it from the opportunity; the client signs it in their portal (approved or rejected, with or without comments). Then any Setjeka staff member moves it to Approved and creates the project. **The client needs a portal login** (Clients › the client › Portal access) before it can be sent. An Executive still approves Stage 0 payments. Please confirm.
 - **Every PDF the platform writes now uses Setjeka's report template (15 Nov).** Reports, certificates, transmittals, valuations, payment certificates, the punch list and markup notes all carry the letterhead. **The template's footer can't be read:** the bottom of its picture falls off the page in Word, and the contact details there are cut off. So the documents carry no address, phone or email at the foot. Please send the footer details (or a fresh template) if Setjeka wants them on every page.
 - **Retention and the final valuation are now locked to the completion certificates.** A QS can no longer release them by choice.
