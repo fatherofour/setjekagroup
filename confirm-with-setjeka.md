@@ -124,6 +124,9 @@ These were built on the user's go-ahead; the scope is still to confirm (1.1).
 
 ## 5. Known limits to be aware of
 
+- **Measurement standards (28 Nov).** Each estimate is measured to ASAQS (South Africa) or NIQS BESMM4 (Nigeria), chosen in its Settings. **Please confirm the rule values:** openings up to 0.5 m² not deducted from walls or finishes (both standards), formwork measured separately, and steel in tonnes (ASAQS) or kilograms (NIQS).
+- **Nigerian prices (28 Nov).** The cost database has no Nigerian prices. Nigerian estimates, including the sandcrete blockwork items, price at zero until Setjeka's QS adds them.
+- **Proving 90% accuracy (28 Nov).** We need two or three finished projects, each with its model and its final QS-priced bill, to measure the take-off against.
 - **Setjeka's fee on estimates (28 Nov).** Each estimate has a Setjeka fee: a percentage of construction cost, a fixed amount, or both. **What is Setjeka's usual charge, and on what basis?** It is 0 until set.
 - **First work items and eight indicative prices (28 Nov).** The 14 work items used to price the Midrand model are typical build-ups. Doors, windows, glazing, sanitaryware and ceiling boards carry indicative allowances, not quotes. Setjeka's QS should check the build-ups and replace those prices (Commercial › Cost database).
 - **Model lengths look like millimetres (28 Nov).** In the Revit take-off, lengths labelled metres are about 1,000 times too large (e.g. 85,025 m for one wall type). Price by area, volume or count until this is fixed.

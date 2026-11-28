@@ -4462,6 +4462,78 @@ The user, after Midrand's client signed: the record, IP, fingerprint and "check 
 - **Storage:** on the server's upload folder. SharePoint is still not connected (confirm-with-setjeka.md).
 - **Checked:** 30 of 30 on `e2e/client-decision-journey.mjs`. The new checks: the rejection is filed in the documents, the client sees it and opens it, and it can't be deleted.
 
+### 2.64 BIM take-off measured to ASAQS or NIQS (2026-11-28)
+
+The user asked for Part 1 of the BIM work: pick up about 90% of a model and about 90% of its cost, measured to ASAQS and to the Nigerian standard, with the standard chosen on screen.
+
+**What was wrong.** The Midrand Revit file came back from the converter as 3,671 rows. Only 617 were placed objects; the rest were element types, views, sheets, tags, materials and settings. The app used the converter's own grouping, which:
+- mixed types in with placed elements ("count 1, no quantity" rows, and wrong counts: 7 AD1 doors instead of 3);
+- reported lengths in millimetres as metres;
+- double counted curtain walls with their panels and mullions.
+
+**The measuring engine (`backend/src/estimates/bim/measure.ts`)** now measures the converter's raw rows itself:
+- **Placed elements only.** Revit rows of placed elements carry their type's id; for IFC and CAD, any row with a quantity counts.
+- **Units.** Lengths are detected as mm or m by checking walls' area against length × height, and converted to metres.
+- **Building element classes.** Elements are sorted into 20 classes: walls, curtain walls, floors, roofs, ceilings, concrete columns and beams, structural steel, foundations, stairs, railings, ramps, doors, windows, sanitary, rainwater, services, rooms, other, furniture. These come from Revit categories and IFC entities.
+- **What's left out is listed.** Views, sheets and the like, and the parts of something already measured (curtain wall panels and mullions, stair runs, model groups), are listed with the reason, never dropped silently. Placed building elements with no quantity are flagged to measure by hand.
+- **Worked-out quantities:**
+  - wall finishes on each face, using Revit's wall function: an external wall gets internal and external faces; an internal wall gets both faces, from the model's plaster area where it has one;
+  - floor finishes and slab edges (perimeter);
+  - formwork to columns (four sides) and beams (soffit and two sides), from the section size in the type name;
+  - steel weight, from volume × density;
+  - room floor, ceiling, skirting and wall finishes, where the model has rooms.
+- **The standard's opening rule.** Revit's wall areas already have every opening cut out, so openings up to the standard's threshold (hosted doors and windows, width × height) are added back to the wall and its finishes.
+
+**Measurement standards (`bim/standards.ts`).**
+- **ASAQS:** the Association of South African Quantity Surveyors' Standard System of Measuring Builder's Work.
+- **NIQS:** the Nigerian Institute of Quantity Surveyors' Building and Engineering Standard Method of Measurement, BESMM4.
+- Each standard has:
+  - **rules:** opening thresholds for walls and for finishes, formwork measured separately or not, and steel in tonnes (ASAQS) or kilograms (NIQS);
+  - **its trade sections, in order;**
+  - **measuring notes.**
+- **On screen.** Each estimate has a **Measurement standard** in Settings: South African regions default to ASAQS, Nigerian to NIQS (migration backfill too). The estimate can override any rule. The header says "measured to ASAQS".
+- **The bill** can be grouped by cost code or by the standard's trade sections.
+- **The rule values** (0.5 m² thresholds for both standards) are the platform's starting reading; Setjeka's QS should confirm them.
+
+**Matching and memory.**
+- **Matching by properties.** Work items now say which element classes they price, which worked-out quantity (the element itself, internal or external finishes, formwork, slab edges, floor finish…), a thickness range, and a trade section (Cost database › Work items).
+- **Keywords:** "+a|b" requires one of them; "!a" rules an item out.
+- **Ranking:** work items fully priced in the estimate's region rank first, so a South African estimate suggests South African build-ups and a Nigerian one Nigerian.
+- **Memory:** every match is remembered (`TakeoffMapping`: class + type + quantity → work item, basis, factor), so the same type in the next model is matched for you ("matched as last time").
+- **Steel** is measured by weight; a work item priced per tonne gets tonnes.
+
+**Re-measuring and allowances.**
+- The converter's raw rows are kept (gzip, on the project documents volume), so a take-off can be **measured again** after the standard or rules change, without converting the model again.
+- **What the model doesn't hold** (foundations, electrical, plumbing pipework, mechanical, external works) can be added as allowances: lump sums on a percentage of the measured works (defaults 8, 10, 6, 8 and 7%), marked "not in the model".
+
+**The work item library** (on the server; 26 items) is restructured the QS way:
+- brickwork separate from plaster, render and paint;
+- concrete separate from formwork;
+- one-brick and half-brick walls by thickness, and a drywall partition;
+- slab edges, column and beam formwork, structural steel per tonne, gutters, railings;
+- glazed versus internal doors, told apart by keywords;
+- 225 and 150 mm sandcrete blockwork for Nigeria. These have no Nigerian prices yet.
+
+New indicative prices, marked not a quote:
+
+| Resource | Price |
+|---|---|
+| Structural steel | R48,000/t |
+| Balustrade | R1,450/m |
+| Gutter | R260/m |
+| Exterior paint | R145/l |
+| Drywall studs | R65/m² |
+
+**Midrand.**
+- The finalised Midrand Estimate is unchanged.
+- A separate draft, **"Midrand Estimate (re-measured to ASAQS)"**, has the same settings. It holds 250 building elements measured and 48 priced lines (no prices missing): works R1,206,969, against R1,216,558 on the old take-off.
+- The total is close, but it's made up correctly now: half-brick walls as half-brick, finishes per face, formwork, steel, gutter, railings and real door counts.
+- 13 small items had no work item, and are listed for the QS: short stair flights, a ramp, glass-block panels, an air-conditioning unit and generic models.
+
+**Proving the 90%** still needs a benchmark: two or three finished Setjeka projects, each with its model and its QS-priced bill (confirm-with-setjeka.md).
+
+**Incident (28 Nov).** The first run of the re-measuring script deleted the finalised Midrand Estimate's 32 model lines and its take-off. It checked the estimate's status only when adding the new lines, after deleting the old ones. The rows were restored from the backup taken two minutes earlier. The frozen prices are intact: works R1,216,557.76, total incl. VAT R2,452,124.23. The script now works only on a draft copy.
+
 ## 3. Frontend (Next.js)
 
 ### 3.1 App shell
