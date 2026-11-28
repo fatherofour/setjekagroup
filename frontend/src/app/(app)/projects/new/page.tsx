@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState, type FormEvent } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
@@ -30,6 +30,28 @@ interface CreatedProject {
   id: string;
 }
 
+/** What the form fills in from an approved opportunity (28 Nov 2026). */
+interface ProjectDraft {
+  id: string;
+  name: string;
+  description: string | null;
+  client: string | null;
+  developmentType: string | null;
+  location: string | null;
+  site: { name: string; address: string | null; latitude: number | null; longitude: number | null; sizeSqm: number | null; zoning: string | null } | null;
+  latitude: number | null;
+  longitude: number | null;
+  estimatedValue: number | null;
+  businessCaseCost: number | null;
+  currency: Currency | null;
+  country: Country;
+  appointments: { firm: string; discipline: string | null; role: string }[];
+  blockers: string[];
+  canConvert: boolean;
+}
+
+const NEW_NAME = '__new__';
+
 /** Only Setjeka creates projects (critique H-04); outside parties are added
  * to a project when their firm is appointed. */
 export default function NewProjectPage() {
@@ -46,12 +68,25 @@ export default function NewProjectPage() {
       </div>
     );
   }
-  return <NewProjectForm />;
+  // useSearchParams (the ?opportunity= link) needs a Suspense boundary.
+  return (
+    <Suspense fallback={null}>
+      <NewProjectForm />
+    </Suspense>
+  );
 }
 
 function NewProjectForm() {
   const router = useRouter();
+  const params = useSearchParams();
   const { authedFetch } = useAuth();
+  // The project name is picked from the approved opportunities (28 Nov 2026):
+  // the form fills in from the one chosen, and saving converts it, carrying
+  // its consultants, client logins, business cases, land rights, payments
+  // and milestones into the project. "A new project" keeps a free name.
+  const [approved, setApproved] = useState<{ id: string; name: string; client: { name: string } | null }[] | null>(null);
+  const [fromOpportunity, setFromOpportunity] = useState<string>(NEW_NAME);
+  const [draft, setDraft] = useState<ProjectDraft | null>(null);
 
   const [projectCode, setProjectCode] = useState('');
   const [projectCodeTouched, setProjectCodeTouched] = useState(false);
@@ -74,6 +109,46 @@ function NewProjectForm() {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    authedFetch<{ id: string; name: string; stage: string; client: { name: string } | null }[]>('/opportunities')
+      .then((all) => {
+        const list = all.filter((o) => o.stage === 'APPROVED');
+        setApproved(list);
+        const wanted = params.get('opportunity');
+        if (wanted && list.some((o) => o.id === wanted)) void pick(wanted);
+        else if (list.length) void pick(list[0].id);
+      })
+      .catch(() => setApproved([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function pick(id: string) {
+    setFromOpportunity(id);
+    setError(null);
+    if (id === NEW_NAME) {
+      setDraft(null);
+      setName('');
+      return;
+    }
+    try {
+      const d = await authedFetch<ProjectDraft>(`/opportunities/${id}/project-draft`);
+      setDraft(d);
+      setName(d.name);
+      setDescription(d.description ?? '');
+      setClient(d.client ?? '');
+      // In a development the client is the developer; change it if not.
+      setDeveloper(d.client ?? '');
+      setCountry(d.country);
+      setCurrency(d.currency ?? COUNTRY_CURRENCY[d.country]);
+      setLocation(d.location ?? '');
+      setLatitude(d.latitude != null ? String(d.latitude) : '');
+      setLongitude(d.longitude != null ? String(d.longitude) : '');
+      setValue(d.estimatedValue != null ? String(d.estimatedValue) : d.businessCaseCost != null ? String(Math.round(d.businessCaseCost)) : '');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load that opportunity.');
+    }
+  }
 
   useEffect(() => {
     authedFetch<{ projectCode: string }>('/projects/next-code')
@@ -100,6 +175,32 @@ function NewProjectForm() {
     setSubmitting(true);
     setError(null);
     try {
+      if (draft) {
+        // From an approved opportunity: converted, so everything carries over.
+        const converted = await authedFetch<{ convertedProject: { id: string } | null }>(`/opportunities/${draft.id}/convert-to-project`, {
+          method: 'POST',
+          body: {
+            description: description.trim() || undefined,
+            projectCode: projectCodeTouched ? projectCode.trim() || undefined : undefined,
+            client: client.trim() || undefined,
+            developer: developer.trim() || undefined,
+            currency,
+            country,
+            classificationStandard,
+            projectType: projectType || undefined,
+            contractForm: contractForm || undefined,
+            location: location.trim() || undefined,
+            latitude: latitude.trim() ? Number(latitude) : undefined,
+            longitude: longitude.trim() ? Number(longitude) : undefined,
+            value: value.trim() ? Number(value) : undefined,
+            contingencyPct: contingencyPct.trim() ? Number(contingencyPct) : undefined,
+            startDate: startDate || undefined,
+            endDate: endDate || undefined,
+          },
+        });
+        if (converted.convertedProject) router.push(`/projects/${converted.convertedProject.id}`);
+        return;
+      }
       const created = await authedFetch<CreatedProject>('/projects', {
         method: 'POST',
         body: {
@@ -153,9 +254,46 @@ function NewProjectForm() {
           <h2 className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">Basics</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label htmlFor="page-project-name" className={labelClass}>Project name *</label>
-              <input id="page-project-name" className={inputClass} value={name} onChange={(e) => setName(e.target.value)} required />
+              <label htmlFor="page-project-from" className={labelClass}>Project name *</label>
+              <Select
+                id="page-project-from"
+                aria-label="Project name"
+                className={inputClass}
+                value={fromOpportunity}
+                onChange={(v) => void pick(v)}
+                options={[
+                  ...(approved ?? []).map((o) => ({ value: o.id, label: `${o.name}${o.client ? ` (${o.client.name})` : ''}` })),
+                  { value: NEW_NAME, label: 'A new project, not from an opportunity…' },
+                ]}
+              />
+              {approved && approved.length === 0 && <p className="mt-1 text-xs text-slate-500">No approved opportunities yet: type a name for a new project.</p>}
+              {fromOpportunity === NEW_NAME ? (
+                <input id="page-project-name" aria-label="New project name" className={`${inputClass} mt-2`} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name the project" required />
+              ) : (
+                <p className="mt-1 text-xs text-slate-500">The project takes the approved opportunity&apos;s name, and the details below are filled in from it.</p>
+              )}
             </div>
+            {draft && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-slate-700 sm:col-span-2 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-slate-200">
+                <p className="font-semibold text-emerald-800 dark:text-emerald-200">From the approved opportunity</p>
+                <ul className="mt-1 space-y-0.5">
+                  <li>Client and developer: {draft.client ?? 'not captured'}{draft.developmentType ? ` · ${draft.developmentType}` : ''}</li>
+                  <li>
+                    Selected site: {draft.site ? `${draft.site.name}${draft.site.address ? `, ${draft.site.address}` : ''}${draft.site.sizeSqm ? ` · ${draft.site.sizeSqm.toLocaleString('en-GB')} m²` : ''}${draft.site.zoning ? ` · ${draft.site.zoning}` : ''}` : 'none selected yet'}
+                  </li>
+                  <li>
+                    Budget: {draft.estimatedValue != null ? `estimated value ${draft.currency ?? ''} ${draft.estimatedValue.toLocaleString('en-GB')}` : 'no estimated value'}
+                    {draft.businessCaseCost != null && ` · preferred business case cost ${draft.currency ?? ''} ${Math.round(draft.businessCaseCost).toLocaleString('en-GB')}`}
+                  </li>
+                  <li>
+                    Joining the project team:{' '}
+                    {draft.appointments.length ? draft.appointments.map((a) => `${a.firm}${a.discipline ? ` (${a.discipline})` : ''}`).join(', ') : 'no consultants or contractors appointed yet'}
+                  </li>
+                  <li>Also carried across: the client&apos;s portal logins, business cases, land rights, paid invoices and milestones. The project starts at Stage 1 (Inception).</li>
+                </ul>
+                {!draft.canConvert && <p className="mt-2 font-medium text-amber-700 dark:text-amber-400">Not ready yet: {draft.blockers.join('; ')}.</p>}
+              </div>
+            )}
             <div>
               <label htmlFor="page-project-code" className={labelClass}>Project code</label>
               <input id="page-project-code"

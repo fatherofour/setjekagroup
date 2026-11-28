@@ -9,6 +9,7 @@ import { OUTCOME_LABEL } from '../signoff/dto/decision.dto.js';
 import type { CreateOpportunityDto } from './dto/create-opportunity.dto.js';
 import type { UpdateOpportunityDto } from './dto/update-opportunity.dto.js';
 import type { ChangeOpportunityStageDto } from './dto/change-stage.dto.js';
+import type { ConvertProjectDto } from './dto/convert-project.dto.js';
 
 const OPPORTUNITY_INCLUDE = {
   owner: { select: { id: true, fullName: true } },
@@ -204,7 +205,39 @@ export class OpportunitiesService {
    * (as CLIENT members), the business cases (as Stage 1 viability
    * scenarios), the land rights (as the consents schedule), paid consultant
    * invoices (as payment records), and the development milestones. */
-  async convertToProject(id: string, requestedById: string) {
+  /** The Create project form's starting point from an approved opportunity
+   * (28 Nov 2026): the name, client, selected site, value, the consultants
+   * already appointed, and what still stops it being converted. */
+  async projectDraft(id: string) {
+    const o = await this.findOne(id);
+    const site = o.sites.find((s) => s.status === 'SELECTED') ?? null;
+    const bc = o.businessCases[0];
+    const appointments = await this.prisma.opportunityAppointment.findMany({
+      where: { opportunityId: id },
+      select: { discipline: true, role: true, contractValue: true, currency: true, contractor: { select: { name: true } } },
+    });
+    return {
+      id: o.id,
+      name: o.name,
+      description: o.description,
+      stage: o.stage,
+      client: o.client?.name ?? null,
+      developmentType: o.developmentType,
+      location: site ? (site.address ?? site.name) : o.location,
+      site: site ? { name: site.name, address: site.address, latitude: site.latitude, longitude: site.longitude, sizeSqm: site.sizeSqm, zoning: site.zoning } : null,
+      latitude: site?.latitude ?? null,
+      longitude: site?.longitude ?? null,
+      estimatedValue: o.estimatedValue,
+      businessCaseCost: bc ? computeViability(bc).totalDevelopmentCost : null,
+      currency: o.currency,
+      country: o.currency === 'NGN' ? 'NG' : 'ZA',
+      appointments: appointments.map((a) => ({ firm: a.contractor.name, discipline: a.discipline, role: a.role })),
+      blockers: o.readiness.blockers,
+      canConvert: o.readiness.canConvert,
+    };
+  }
+
+  async convertToProject(id: string, requestedById: string, overrides: ConvertProjectDto = {}) {
     const opportunity = await this.findOne(id);
     if (opportunity.stage === 'CONVERTED') throw new BadRequestException('This opportunity has already been converted');
     if (!opportunity.readiness.canConvert) {
@@ -225,9 +258,10 @@ export class OpportunitiesService {
 
     // The opportunity *was* Initiation (PROCSA Stage 0), so the project
     // starts at the next stage rather than repeating it.
+    // The Create project form's details win, except the name (always the
+    // opportunity's) and the stage (Inception).
+    const given = Object.fromEntries(Object.entries(overrides).filter(([, v]) => v !== undefined && v !== null && v !== ''));
     const project = await this.projectsService.create(opportunity.ownerId ?? requestedById, {
-      stage: 'INCEPTION',
-      name: opportunity.name,
       description: opportunity.description ?? undefined,
       client: client.name,
       location: site.address ?? site.name,
@@ -235,6 +269,9 @@ export class OpportunitiesService {
       longitude: site.longitude ?? undefined,
       value: opportunity.estimatedValue ?? undefined,
       currency: opportunity.currency ?? undefined,
+      ...given,
+      stage: 'INCEPTION',
+      name: opportunity.name,
     });
 
     try {

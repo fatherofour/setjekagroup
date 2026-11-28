@@ -3,6 +3,7 @@ import { OpportunitiesService } from './opportunities.service.js';
 import { CreateOpportunityDto } from './dto/create-opportunity.dto.js';
 import { UpdateOpportunityDto } from './dto/update-opportunity.dto.js';
 import { ChangeOpportunityStageDto } from './dto/change-stage.dto.js';
+import { ConvertProjectDto } from './dto/convert-project.dto.js';
 import { JwtAccessGuard } from '../auth/guards/jwt-access.guard.js';
 import { InternalOnlyGuard } from '../auth/guards/internal-only.guard.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
@@ -44,8 +45,14 @@ export class OpportunitiesController {
   }
 
   @Post(':id/convert-to-project')
-  convertToProject(@Param('id') id: string, @CurrentUser() user: JwtPayload) {
-    return this.opportunitiesService.convertToProject(id, user.sub);
+  convertToProject(@Param('id') id: string, @Body() dto: ConvertProjectDto, @CurrentUser() user: JwtPayload) {
+    return this.opportunitiesService.convertToProject(id, user.sub, dto);
+  }
+
+  /** What the Create project form fills in from an approved opportunity. */
+  @Get(':id/project-draft')
+  projectDraft(@Param('id') id: string) {
+    return this.opportunitiesService.projectDraft(id);
   }
 
   @Delete(':id')

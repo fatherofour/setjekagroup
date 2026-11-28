@@ -4534,6 +4534,29 @@ New indicative prices, marked not a quote:
 
 **Incident (28 Nov).** The first run of the re-measuring script deleted the finalised Midrand Estimate's 32 model lines and its take-off. It checked the estimate's status only when adding the new lines, after deleting the old ones. The rows were restored from the backup taken two minutes earlier. The frozen prices are intact: works R1,216,557.76, total incl. VAT R2,452,124.23. The script now works only on a draft copy.
 
+### 2.65 Create project starts from an approved opportunity (2026-11-28)
+
+The user: the project name should be a dropdown of the approved opportunities. Picking one fills in its details (developer, contractors who won bids, the selected site's location, the budget), and the project takes the opportunity's name.
+
+- **Project name** on New project is now a dropdown of the opportunities at **Approved** (with the client's name), plus "A new project, not from an opportunity…", which shows a name box as before. The first approved opportunity is picked by default. `?opportunity=<id>` opens the form on that one.
+- **Picking one fills in the form** (`GET /opportunities/:id/project-draft`):
+  - the client, and the developer (the client, which can be changed);
+  - the description;
+  - country and currency (Nigerian opportunities: Nigeria / NGN);
+  - the selected site's address and coordinates as the location;
+  - the opportunity's estimated value as the budget, with the preferred business case's cost shown beside it.
+- **A panel says what comes across:** the client and developer, the selected site (size, zoning), the budget, the consultants and contractors appointed during Stage 0 (they join the project team), and the client's portal logins, business cases, land rights, paid invoices and milestones. If anything still blocks conversion, the panel says what.
+- **Saving converts the opportunity** (`POST /opportunities/:id/convert-to-project`, which now takes the form's details). The project gets:
+  - **always:** the opportunity's name, starting at Stage 1 (Inception);
+  - **from the form, where given:** project code, type, contract form, classification, dates, contingency, budget, location and developer.
+
+  Everything Move to Inception carries comes across too, and the opportunity shows Converted with a link.
+- **Checked (28 Nov, local, throwaway records):** 14 of 14 (`e2e/project-from-opportunity.mjs`).
+  - The draft has the client, site, value and country.
+  - The form fills in the client, developer, location and budget.
+  - Saving creates the project with the opportunity's name, at Inception, with the edited budget, developer, location and coordinates.
+  - The opportunity is converted to that project, and the client's login joins as the client.
+
 ## 3. Frontend (Next.js)
 
 ### 3.1 App shell
