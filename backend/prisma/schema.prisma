@@ -3077,6 +3077,11 @@ model Estimate {
   contingencyPct    Float           @default(0)
   overheadProfitPct Float           @default(0)
   vatPct            Float           @default(0)
+  /// Setjeka's own charge on the project (28 Nov 2026): a percentage of the
+  /// construction cost (works + preliminaries + overheads & profit), a fixed
+  /// amount, or both. Added after contingency, before VAT.
+  setjekaFeePct     Float           @default(0)
+  setjekaFeeAmount  Float           @default(0)
   // Set when finalised: every line's rate is frozen at that moment so a
   // later price update doesn't change a final estimate.
   finalisedAt       DateTime?

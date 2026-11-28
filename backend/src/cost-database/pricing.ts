@@ -110,6 +110,9 @@ export interface Markups {
   overheadProfitPct: number;
   contingencyPct: number;
   vatPct: number;
+  /** Setjeka's charge: % of construction cost, plus any fixed amount. */
+  setjekaFeePct?: number;
+  setjekaFeeAmount?: number;
 }
 
 export interface EstimateTotals {
@@ -118,6 +121,8 @@ export interface EstimateTotals {
   preliminaries: number;
   overheadProfit: number;
   contingency: number;
+  /** Setjeka's own charge (28 Nov 2026). */
+  setjekaFee: number;
   totalExclVat: number;
   vat: number;
   totalInclVat: number;
@@ -179,7 +184,9 @@ export function totalEstimate(lines: LineInput[], markups: Markups): EstimateTot
   const preliminaries = (worksTotal * markups.preliminariesPct) / 100;
   const overheadProfit = ((worksTotal + preliminaries) * markups.overheadProfitPct) / 100;
   const contingency = ((worksTotal + preliminaries + overheadProfit) * markups.contingencyPct) / 100;
-  const totalExclVat = worksTotal + preliminaries + overheadProfit + contingency;
+  // Setjeka's charge is on the construction cost, not on the contingency.
+  const setjekaFee = ((worksTotal + preliminaries + overheadProfit) * (markups.setjekaFeePct ?? 0)) / 100 + (markups.setjekaFeeAmount ?? 0);
+  const totalExclVat = worksTotal + preliminaries + overheadProfit + contingency + setjekaFee;
   const vat = (totalExclVat * markups.vatPct) / 100;
 
   return {
@@ -188,6 +195,7 @@ export function totalEstimate(lines: LineInput[], markups: Markups): EstimateTot
     preliminaries,
     overheadProfit,
     contingency,
+    setjekaFee,
     totalExclVat,
     vat,
     totalInclVat: totalExclVat + vat,

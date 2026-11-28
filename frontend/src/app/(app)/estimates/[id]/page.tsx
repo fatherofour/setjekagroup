@@ -60,6 +60,8 @@ interface Estimate {
   contingencyPct: number;
   overheadProfitPct: number;
   vatPct: number;
+  setjekaFeePct: number;
+  setjekaFeeAmount: number;
   finalisedAt: string | null;
   regionId: string;
   region: { id: string; name: string; currency: string };
@@ -72,6 +74,7 @@ interface Estimate {
     worksTotal: number;
     preliminaries: number;
     overheadProfit: number;
+    setjekaFee: number;
     contingency: number;
     totalExclVat: number;
     vat: number;
@@ -82,6 +85,12 @@ interface Estimate {
     missingPrices: string[];
   };
   schedule: { resourceId: string; code: string; name: string; unit: string; type: ResourceType; quantity: number; price: number | null; amount: number }[];
+}
+
+/** "Setjeka fee 6% + ZAR 50,000", "Setjeka fee 6%", or "Setjeka fee (not set)". */
+function feeLabel(e: { setjekaFeePct: number; setjekaFeeAmount: number; currency: string }) {
+  const parts = [e.setjekaFeePct ? `${e.setjekaFeePct}%` : '', e.setjekaFeeAmount ? `${e.currency} ${e.setjekaFeeAmount.toLocaleString('en-GB')}` : ''].filter(Boolean);
+  return parts.length ? `Setjeka fee ${parts.join(' + ')}` : 'Setjeka fee (set it in Settings)';
 }
 
 const TABS = [
@@ -387,6 +396,8 @@ export default function EstimatePage() {
           overheadProfitPct: String(e.overheadProfitPct),
           contingencyPct: String(e.contingencyPct),
           vatPct: String(e.vatPct),
+          setjekaFeePct: String(e.setjekaFeePct ?? 0),
+          setjekaFeeAmount: String(e.setjekaFeeAmount ?? 0),
         });
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Failed to load the estimate.'));
@@ -447,6 +458,8 @@ export default function EstimatePage() {
           overheadProfitPct: num(settings.overheadProfitPct),
           contingencyPct: num(settings.contingencyPct),
           vatPct: num(settings.vatPct),
+          setjekaFeePct: num(settings.setjekaFeePct),
+          setjekaFeeAmount: num(settings.setjekaFeeAmount),
         });
       }
       setEstimate(await authedFetch<Estimate>(`/estimates/${id}`, { method: 'PATCH', body }));
@@ -473,7 +486,7 @@ export default function EstimatePage() {
     const rows: (string | number | null)[][] = [['Cost code', 'Description', 'Quantity', 'Unit', `Rate (${estimate.currency})`, `Amount (${estimate.currency})`, 'Source']];
     for (const g of grouped) for (const l of g.lines) rows.push([g.label, l.description, l.kind === 'LUMP_SUM' ? '' : l.quantity, l.unit, l.rate, l.amount, l.source === 'MODEL' ? l.sourceRef : '']);
     const s = estimate.summary;
-    rows.push([], ['', 'Works total', '', '', '', s.worksTotal], ['', `Preliminaries ${estimate.preliminariesPct}%`, '', '', '', s.preliminaries], ['', `Overheads & profit ${estimate.overheadProfitPct}%`, '', '', '', s.overheadProfit], ['', `Contingency ${estimate.contingencyPct}%`, '', '', '', s.contingency], ['', 'Total excl. VAT', '', '', '', s.totalExclVat], ['', `VAT ${estimate.vatPct}%`, '', '', '', s.vat], ['', 'Total incl. VAT', '', '', '', s.totalInclVat]);
+    rows.push([], ['', 'Works total', '', '', '', s.worksTotal], ['', `Preliminaries ${estimate.preliminariesPct}%`, '', '', '', s.preliminaries], ['', `Overheads & profit ${estimate.overheadProfitPct}%`, '', '', '', s.overheadProfit], ['', `Contingency ${estimate.contingencyPct}%`, '', '', '', s.contingency], ['', feeLabel(estimate), '', '', '', s.setjekaFee], ['', 'Total excl. VAT', '', '', '', s.totalExclVat], ['', `VAT ${estimate.vatPct}%`, '', '', '', s.vat], ['', 'Total incl. VAT', '', '', '', s.totalInclVat]);
     rows.push([], ['Material & labour schedule'], ['Code', 'Resource', 'Type', 'Quantity', 'Unit', `Price (${estimate.currency})`, `Amount (${estimate.currency})`]);
     for (const r of estimate.schedule) rows.push([r.code, r.name, RESOURCE_TYPE_LABEL[r.type], r.quantity, r.unit, r.price, r.amount]);
     downloadCsv(`${estimate.reference} ${estimate.name}.csv`, rows);
@@ -627,6 +640,7 @@ export default function EstimatePage() {
                 [`Preliminaries ${estimate.preliminariesPct}%`, s.preliminaries, false],
                 [`Overheads & profit ${estimate.overheadProfitPct}%`, s.overheadProfit, false],
                 [`Contingency ${estimate.contingencyPct}%`, s.contingency, false],
+                [feeLabel(estimate), s.setjekaFee, false],
                 ['Total excl. VAT', s.totalExclVat, true],
                 [`VAT ${estimate.vatPct}%`, s.vat, false],
                 ['Total incl. VAT', s.totalInclVat, true],
@@ -727,13 +741,15 @@ export default function EstimatePage() {
               ['overheadProfitPct', 'Overheads & profit %'],
               ['contingencyPct', 'Contingency %'],
               ['vatPct', 'VAT %'],
+              ['setjekaFeePct', "Setjeka's fee % (of construction cost)"],
+              ['setjekaFeeAmount', `Setjeka's fixed fee (${estimate.currency})`],
             ] as [string, string][]
           ).map(([k, label]) => (
             <div key={k}>
               <label className={labelClass} htmlFor={`set-${k}`}>
                 {label}
               </label>
-              <input id={`set-${k}`} disabled={readOnly} type="number" min={0} max={100} step="any" className={inputClass} value={settings[k] ?? ''} onChange={(e) => setSettings({ ...settings, [k]: e.target.value })} />
+              <input id={`set-${k}`} disabled={readOnly} type="number" min={0} max={k === 'setjekaFeeAmount' ? undefined : 100} step="any" className={inputClass} value={settings[k] ?? ''} onChange={(e) => setSettings({ ...settings, [k]: e.target.value })} />
             </div>
           ))}
           <div className="sm:col-span-4">

@@ -27,6 +27,8 @@ export class CreateEstimateDto {
   @IsOptional() @IsNumber() @Min(0) @Max(100) contingencyPct?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(100) overheadProfitPct?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(100) vatPct?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(100) setjekaFeePct?: number;
+  @IsOptional() @IsNumber() @Min(0) setjekaFeeAmount?: number;
 }
 
 export class UpdateEstimateDto {
@@ -38,6 +40,8 @@ export class UpdateEstimateDto {
   @IsOptional() @IsNumber() @Min(0) @Max(100) contingencyPct?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(100) overheadProfitPct?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(100) vatPct?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(100) setjekaFeePct?: number;
+  @IsOptional() @IsNumber() @Min(0) setjekaFeeAmount?: number;
 }
 
 export class CreateLineDto {

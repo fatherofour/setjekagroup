@@ -114,6 +114,7 @@ export class EstimatesService {
         preliminaries: round(totals.preliminaries),
         overheadProfit: round(totals.overheadProfit),
         contingency: round(totals.contingency),
+        setjekaFee: round(totals.setjekaFee),
         totalExclVat: round(totals.totalExclVat),
         vat: round(totals.vat),
         totalInclVat: round(totals.totalInclVat),
@@ -439,6 +440,12 @@ export class EstimatesService {
       amount: round(c.amount + (summary.overheadProfit * c.amount) / works),
     }));
     if (summary.preliminaries) lines.push({ costCodeId: prelimCode!.id, description: `Preliminaries from ${e.reference}`, amount: summary.preliminaries });
+    // Setjeka's own charge goes on 20 Professional fees.
+    if (summary.setjekaFee) {
+      const feeCode = await this.prisma.costCode.findUnique({ where: { code: '20' } });
+      if (!feeCode) throw new BadRequestException('Cost code 20 (professional fees) is missing');
+      lines.push({ costCodeId: feeCode.id, description: `Setjeka fee from ${e.reference}`, amount: summary.setjekaFee });
+    }
 
     await this.prisma.$transaction([
       this.prisma.budgetLine.deleteMany({ where: { projectId: e.projectId } }),
