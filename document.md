@@ -4551,7 +4551,8 @@ The user: the project name should be a dropdown of the approved opportunities. P
   - **from the form, where given:** project code, type, contract form, classification, dates, contingency, budget, location and developer.
 
   Everything Move to Inception carries comes across too, and the opportunity shows Converted with a link.
-- **Checked (28 Nov, local, throwaway records):** 14 of 14 (`e2e/project-from-opportunity.mjs`).
+- **Selecting the site on the form.** If the opportunity has no selected site (Midrand had none), the form shows **Select the site**: the sites already considered, each with Select this site, and a short form to add one there and then. The fields are name, address, erf/plot number, size, latitude and longitude, plus "the client already owns this land". It is saved on the opportunity's Sites & land and selected. Create project stays disabled, with the reason, until the opportunity is ready.
+- **Checked (28 Nov, local, throwaway records):** 17 of 17 (`e2e/project-from-opportunity.mjs`). The site was added on the form.
   - The draft has the client, site, value and country.
   - The form fills in the client, developer, location and budget.
   - Saving creates the project with the opportunity's name, at Inception, with the edited budget, developer, location and coordinates.

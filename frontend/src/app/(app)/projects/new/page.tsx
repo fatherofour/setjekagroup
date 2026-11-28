@@ -46,6 +46,7 @@ interface ProjectDraft {
   currency: Currency | null;
   country: Country;
   appointments: { firm: string; discipline: string | null; role: string }[];
+  sites: { id: string; name: string; address: string | null; status: string }[];
   blockers: string[];
   canConvert: boolean;
 }
@@ -87,6 +88,9 @@ function NewProjectForm() {
   const [approved, setApproved] = useState<{ id: string; name: string; client: { name: string } | null }[] | null>(null);
   const [fromOpportunity, setFromOpportunity] = useState<string>(NEW_NAME);
   const [draft, setDraft] = useState<ProjectDraft | null>(null);
+  // Adding or selecting the site here when the opportunity has none selected.
+  const [newSite, setNewSite] = useState({ name: '', address: '', erfNumber: '', sizeSqm: '', latitude: '', longitude: '', clientOwned: false });
+  const [siteBusy, setSiteBusy] = useState(false);
 
   const [projectCode, setProjectCode] = useState('');
   const [projectCodeTouched, setProjectCodeTouched] = useState(false);
@@ -147,6 +151,49 @@ function NewProjectForm() {
       setValue(d.estimatedValue != null ? String(d.estimatedValue) : d.businessCaseCost != null ? String(Math.round(d.businessCaseCost)) : '');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load that opportunity.');
+    }
+  }
+
+  async function selectSite(siteId: string) {
+    if (!draft) return;
+    setSiteBusy(true);
+    setError(null);
+    try {
+      await authedFetch(`/opportunities/${draft.id}/sites/${siteId}/select`, { method: 'POST' });
+      await pick(draft.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not select the site.');
+    } finally {
+      setSiteBusy(false);
+    }
+  }
+
+  async function addSite() {
+    if (!draft || !newSite.name.trim()) return;
+    setSiteBusy(true);
+    setError(null);
+    try {
+      const num = (v: string) => (v.trim() ? Number(v) : undefined);
+      const added = await authedFetch<{ id: string; status: string }>(`/opportunities/${draft.id}/sites`, {
+        method: 'POST',
+        body: {
+          name: newSite.name.trim(),
+          address: newSite.address.trim() || undefined,
+          erfNumber: newSite.erfNumber.trim() || undefined,
+          sizeSqm: num(newSite.sizeSqm),
+          latitude: num(newSite.latitude),
+          longitude: num(newSite.longitude),
+          clientOwned: newSite.clientOwned || undefined,
+        },
+      });
+      // Land the client owns is registered as selected; otherwise select it now.
+      if (added?.id && added.status !== 'SELECTED') await authedFetch(`/opportunities/${draft.id}/sites/${added.id}/select`, { method: 'POST' });
+      setNewSite({ name: '', address: '', erfNumber: '', sizeSqm: '', latitude: '', longitude: '', clientOwned: false });
+      await pick(draft.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not add the site.');
+    } finally {
+      setSiteBusy(false);
     }
   }
 
@@ -294,6 +341,64 @@ function NewProjectForm() {
                 {!draft.canConvert && <p className="mt-2 font-medium text-amber-700 dark:text-amber-400">Not ready yet: {draft.blockers.join('; ')}.</p>}
               </div>
             )}
+            {draft && !draft.site && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 sm:col-span-2 dark:border-amber-900 dark:bg-amber-950/30">
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Select the site</p>
+                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                  The project needs the opportunity&apos;s selected site: it becomes the project&apos;s location. Pick one considered, or add it here; it is saved on the opportunity&apos;s Sites &amp; land.
+                </p>
+                {draft.sites.length > 0 && (
+                  <ul className="mt-2 space-y-1">
+                    {draft.sites.map((s) => (
+                      <li key={s.id} className="flex items-center justify-between gap-2 rounded-md bg-white px-2 py-1.5 text-sm dark:bg-slate-900">
+                        <span className="min-w-0 truncate">
+                          {s.name}
+                          {s.address && <span className="text-xs text-slate-500"> · {s.address}</span>}
+                        </span>
+                        <button type="button" disabled={siteBusy} onClick={() => void selectSite(s.id)} className="shrink-0 text-xs font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+                          Select this site
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="sm:col-span-1">
+                    <label htmlFor="new-site-name" className={labelClass}>Site name *</label>
+                    <input id="new-site-name" className={inputClass} value={newSite.name} onChange={(e) => setNewSite({ ...newSite, name: e.target.value })} placeholder="e.g. Erf 1234, Midrand" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="new-site-address" className={labelClass}>Address</label>
+                    <input id="new-site-address" className={inputClass} value={newSite.address} onChange={(e) => setNewSite({ ...newSite, address: e.target.value })} />
+                  </div>
+                  <div>
+                    <label htmlFor="new-site-erf" className={labelClass}>Erf / plot number</label>
+                    <input id="new-site-erf" className={inputClass} value={newSite.erfNumber} onChange={(e) => setNewSite({ ...newSite, erfNumber: e.target.value })} />
+                  </div>
+                  <div>
+                    <label htmlFor="new-site-size" className={labelClass}>Size (m²)</label>
+                    <input id="new-site-size" type="number" min={0} className={inputClass} value={newSite.sizeSqm} onChange={(e) => setNewSite({ ...newSite, sizeSqm: e.target.value })} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label htmlFor="new-site-lat" className={labelClass}>Latitude</label>
+                      <input id="new-site-lat" type="number" step="any" className={inputClass} value={newSite.latitude} onChange={(e) => setNewSite({ ...newSite, latitude: e.target.value })} />
+                    </div>
+                    <div>
+                      <label htmlFor="new-site-lng" className={labelClass}>Longitude</label>
+                      <input id="new-site-lng" type="number" step="any" className={inputClass} value={newSite.longitude} onChange={(e) => setNewSite({ ...newSite, longitude: e.target.value })} />
+                    </div>
+                  </div>
+                </div>
+                <label className="mt-2 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+                  <input type="checkbox" className="accent-emerald-600" checked={newSite.clientOwned} onChange={(e) => setNewSite({ ...newSite, clientOwned: e.target.checked })} />
+                  The client already owns this land
+                </label>
+                <button type="button" disabled={siteBusy || !newSite.name.trim()} onClick={() => void addSite()} className="mt-2 rounded-md bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50">
+                  {siteBusy ? 'Saving…' : 'Add and select this site'}
+                </button>
+              </div>
+            )}
             <div>
               <label htmlFor="page-project-code" className={labelClass}>Project code</label>
               <input id="page-project-code"
@@ -436,7 +541,8 @@ function NewProjectForm() {
         <div className="flex items-center gap-2">
           <button
             type="submit"
-            disabled={submitting || !name.trim()}
+            disabled={submitting || !name.trim() || Boolean(draft && !draft.canConvert)}
+            title={draft && !draft.canConvert ? `Not ready yet: ${draft.blockers.join('; ')}` : undefined}
             className="rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting ? 'Creating…' : 'Create project'}

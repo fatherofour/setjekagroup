@@ -232,6 +232,8 @@ export class OpportunitiesService {
       currency: o.currency,
       country: o.currency === 'NGN' ? 'NG' : 'ZA',
       appointments: appointments.map((a) => ({ firm: a.contractor.name, discipline: a.discipline, role: a.role })),
+      // The sites considered, so the form can select one (28 Nov 2026).
+      sites: o.sites.filter((s) => s.status !== 'REJECTED').map((s) => ({ id: s.id, name: s.name, address: s.address, status: s.status })),
       blockers: o.readiness.blockers,
       canConvert: o.readiness.canConvert,
     };
