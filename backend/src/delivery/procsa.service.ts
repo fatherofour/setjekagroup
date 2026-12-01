@@ -1,4 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { onBehalfOf } from '../common/on-behalf.js';
 import { isRequired, loadChecklistFlags } from '../common/checklist-flags.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
@@ -392,7 +393,7 @@ export interface TrackerItem {
   source: 'auto' | 'manual' | null;
   evidence: string | null;
   tickedBy?: string;
-  manualCheck: { doneBy: string; doneAt: Date; note: string | null } | null;
+  manualCheck: { doneBy: string; doneAt: Date; note: string | null; onBehalfOf?: string | null } | null;
   go?: { tab: string; register?: string; label: string };
 }
 
@@ -486,7 +487,7 @@ export class ProcsaService {
             source: auto ? 'auto' : manual ? 'manual' : null,
             evidence: auto,
             tickedBy: item.tickedBy,
-            manualCheck: manual ? { doneBy: manual.doneBy.fullName, doneAt: manual.doneAt, note: manual.note } : null,
+            manualCheck: manual ? { doneBy: manual.doneBy.fullName, doneAt: manual.doneAt, note: manual.note, onBehalfOf: manual.onBehalfOf } : null,
             go: item.go,
           };
         }),
@@ -541,10 +542,11 @@ export class ProcsaService {
     if (!item) throw new NotFoundException('Unknown PROCSA responsibility');
     const st = stage as ProjectStage;
     if (done) {
+      const behalf = await onBehalfOf(this.prisma, projectId, userId, role!.label, role!.memberRoles, LEADS, roleKey);
       await this.prisma.responsibilityCheck.upsert({
         where: { projectId_stage_roleKey_code: { projectId, stage: st, roleKey, code } },
-        update: { doneById: userId, note: note?.trim() || null, doneAt: new Date() },
-        create: { projectId, stage: st, roleKey, code, doneById: userId, note: note?.trim() || null },
+        update: { doneById: userId, note: note?.trim() || null, doneAt: new Date(), onBehalfOf: behalf },
+        create: { projectId, stage: st, roleKey, code, doneById: userId, note: note?.trim() || null, onBehalfOf: behalf },
       });
     } else {
       await this.prisma.responsibilityCheck.deleteMany({ where: { projectId, stage: st, roleKey, code } });

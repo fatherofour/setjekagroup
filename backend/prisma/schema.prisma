@@ -2902,6 +2902,9 @@ model ResponsibilityCheck {
   doneBy    User         @relation(fields: [doneById], references: [id])
   note      String?
   doneAt    DateTime     @default(now())
+  // Ticked by Setjeka on another role's behalf, e.g. the PM ticking the QS's
+  // item (29 Nov 2026 review, item 10): "Uzoh Francis (Quantity Surveyor)".
+  onBehalfOf String?
 
   @@unique([projectId, stage, roleKey, code])
 }

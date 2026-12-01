@@ -16,7 +16,7 @@ interface Item {
   evidence: string | null;
   required?: boolean;
   tickedBy?: string;
-  manualCheck: { doneBy: string; doneAt: string; note: string | null } | null;
+  manualCheck: { doneBy: string; doneAt: string; note: string | null; onBehalfOf?: string | null } | null;
   go?: { tab: string; register?: string; label: string };
 }
 interface Role {
@@ -208,7 +208,7 @@ export function ProcsaTracker({ projectId, onGoTo }: { projectId: string; onGoTo
                               <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400">{i.evidence}</p>
                             ) : i.manualCheck ? (
                               <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400">
-                                Ticked by {i.manualCheck.doneBy} on {formatDate(i.manualCheck.doneAt)}
+                                Ticked by {i.manualCheck.doneBy}{i.manualCheck.onBehalfOf ? ` on behalf of ${i.manualCheck.onBehalfOf}` : ''} on {formatDate(i.manualCheck.doneAt)}
                                 {i.manualCheck.note && ` — ${i.manualCheck.note}`}
                               </p>
                             ) : (

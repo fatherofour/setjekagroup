@@ -16,7 +16,7 @@ interface Item {
   source: 'auto' | 'manual' | null;
   evidence: string | null;
   required?: boolean;
-  manualCheck: { doneBy: string; doneAt: string; note: string | null } | null;
+  manualCheck: { doneBy: string; doneAt: string; note: string | null; onBehalfOf?: string | null } | null;
 }
 
 interface RoleBlock {
@@ -123,7 +123,7 @@ export function ResponsibilitiesSection({ projectId }: { projectId: string }) {
                       {item.evidence && <span className="block text-[11px] text-emerald-700 dark:text-emerald-400">✓ {item.evidence}</span>}
                       {item.manualCheck && (
                         <span className="block text-[11px] text-slate-500">
-                          Ticked by {item.manualCheck.doneBy}, {formatDate(item.manualCheck.doneAt)}
+                          Ticked by {item.manualCheck.doneBy}{item.manualCheck.onBehalfOf ? ` on behalf of ${item.manualCheck.onBehalfOf}` : ''}, {formatDate(item.manualCheck.doneAt)}
                           {item.manualCheck.note && ` — ${item.manualCheck.note}`}
                         </span>
                       )}
