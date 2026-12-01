@@ -8,26 +8,6 @@ import { formatDay } from '../common/dates.js';
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const money = (n: number, ccy: string) => `${ccy} ${n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`.trim();
 
-/** What an expense is for. A list Setjeka can extend later; anything else
- * is "Other". */
-export const EXPENSE_CATEGORIES = [
-  'Salaries and wages',
-  'Rent and office',
-  'Travel and accommodation',
-  'Vehicle and fuel',
-  'Software and subscriptions',
-  'Professional fees',
-  'Insurance',
-  'Telephone and internet',
-  'Marketing',
-  'Bank charges',
-  'Taxes and levies',
-  'Equipment',
-  'Training',
-  'Entertainment',
-  'Other',
-] as const;
-
 export interface InvoiceInput {
   projectId?: string;
   instalmentId?: string;
@@ -43,29 +23,13 @@ export interface InvoiceInput {
   externalNumber?: string;
 }
 
-export interface ExpenseInput {
-  expenseDate: string;
-  payee: string;
-  category: string;
-  description?: string;
-  amount: number;
-  vatPct?: number;
-  currency: string;
-  projectId?: string | null;
-  paidAt?: string | null;
-  paymentMethod?: string;
-  reference?: string;
-}
-
 type Upload = { storedName: string; originalFilename: string; mimeType: string };
 
-/** Setjeka Group's own finances (the user, 1 Dec 2026): "finance is
- * separate where she handles [the] finance of Setjeka Group, create
- * invoices and have her finances in the system". Apart from a project's
- * Commercial (budgets, estimates, variations, valuations), which stays as it
- * was. Every invoice the company raises (for a project's fee or to anyone
- * else), the payments received, the company's expenses, and the overview.
- * Administrators only: the controller is behind AdminGuard. */
+/** Setjeka Group's own finances (the user, 1 Dec 2026), apart from a
+ * project's Commercial: kept simple, "just invoice generation and income".
+ * Every invoice the company raises (a project's fee or to anyone else), the
+ * payments received on them, and what is still owed. Administrators only:
+ * the controller is behind AdminGuard. */
 @Injectable()
 export class FinanceService {
   constructor(
@@ -191,195 +155,53 @@ export class FinanceService {
     });
   }
 
-  // ---- Fee schedules -------------------------------------------------------
+  // ---- Income ---------------------------------------------------------------
 
-  /** Every project with a fee: the schedule and where it stands. */
-  async feeSchedules() {
-    const [schedules, invoices, instalments] = await Promise.all([
-      this.prisma.feeSchedule.findMany(),
-      this.prisma.feeInvoice.findMany({ where: { projectId: { not: null }, status: { not: 'CANCELLED' } } }),
-      this.prisma.feeInstalment.findMany(),
-    ]);
-    const ids = [...new Set([...schedules.map((s) => s.projectId), ...invoices.map((i) => i.projectId!)])];
-    const projects = await this.projectNames(ids);
-    return ids
-      .map((id) => {
-        const p = projects.get(id);
-        const sch = schedules.find((s) => s.projectId === id) ?? null;
-        const inv = invoices.filter((i) => i.projectId === id);
-        const invoiced = round2(inv.reduce((s, i) => s + i.total, 0));
-        const paid = round2(inv.reduce((s, i) => s + (i.status === 'PAID' ? (i.paidAmount ?? i.total) : 0), 0));
-        return {
-          projectId: id,
-          name: p?.name ?? 'A deleted project',
-          projectCode: p?.projectCode ?? null,
-          client: p?.client ?? null,
-          currency: p?.currency ?? inv[0]?.currency ?? '',
-          schedule: sch ? { amount: sch.amount, frequency: sch.frequency, startDate: sch.startDate, endDate: sch.endDate, vatPct: sch.vatPct } : null,
-          scheduled: round2(instalments.filter((i) => i.projectId === id).reduce((s, i) => s + i.amount, 0)),
-          invoiced,
-          paid,
-          outstanding: round2(invoiced - paid),
-        };
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }
-
-  // ---- Expenses ------------------------------------------------------------
-
-  async expenses(year?: number) {
-    const where = year ? { expenseDate: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } } : {};
-    const rows = await this.prisma.companyExpense.findMany({ where, orderBy: [{ expenseDate: 'desc' }, { createdAt: 'desc' }] });
-    const projects = await this.projectNames(rows.map((r) => r.projectId));
-    return rows.map((r) => ({ ...r, project: r.projectId ? (projects.get(r.projectId) ?? null) : null, hasReceipt: Boolean(r.storedName), storedName: undefined }));
-  }
-
-  private expenseData(dto: Partial<ExpenseInput>) {
-    if (dto.category !== undefined && !(EXPENSE_CATEGORIES as readonly string[]).includes(dto.category)) throw new BadRequestException('Choose a category from the list');
-    const out: Record<string, unknown> = {};
-    if (dto.expenseDate !== undefined) out.expenseDate = new Date(dto.expenseDate);
-    if (dto.payee !== undefined) {
-      if (!dto.payee.trim()) throw new BadRequestException('Say who was paid');
-      out.payee = dto.payee.trim();
-    }
-    if (dto.category !== undefined) out.category = dto.category;
-    if (dto.description !== undefined) out.description = dto.description?.trim() || null;
-    if (dto.currency !== undefined) out.currency = dto.currency;
-    if (dto.projectId !== undefined) out.projectId = dto.projectId || null;
-    if (dto.paidAt !== undefined) out.paidAt = dto.paidAt ? new Date(dto.paidAt) : null;
-    if (dto.paymentMethod !== undefined) out.paymentMethod = dto.paymentMethod?.trim() || null;
-    if (dto.reference !== undefined) out.reference = dto.reference?.trim() || null;
-    return out;
-  }
-
-  private withTotals(amount: number, vatPct: number) {
-    if (!(amount > 0)) throw new BadRequestException('The amount must be more than 0');
-    const vat = round2((amount * vatPct) / 100);
-    return { amount, vatPct, vat, total: round2(amount + vat) };
-  }
-
-  async createExpense(userId: string, dto: ExpenseInput, receipt?: Upload) {
-    const me = await this.me(userId);
-    const row = await this.prisma.companyExpense.create({
-      data: {
-        ...(this.expenseData(dto) as object),
-        expenseDate: new Date(dto.expenseDate),
-        payee: dto.payee.trim(),
-        category: dto.category,
-        currency: dto.currency,
-        ...this.withTotals(dto.amount, dto.vatPct ?? 0),
-        storedName: receipt?.storedName ?? null,
-        originalFilename: receipt?.originalFilename ?? null,
-        mimeType: receipt?.mimeType ?? null,
-        createdById: userId,
-        createdByName: me.fullName,
-      },
-    });
-    await this.audit.log({ userId, action: 'CREATE', module: 'COMMERCIAL', entityType: 'COMPANY_EXPENSE', entityId: row.id, projectId: null, metadata: { kind: 'CREATED', payee: row.payee, total: row.total, currency: row.currency } });
-    return row;
-  }
-
-  private async expense(id: string) {
-    const row = await this.prisma.companyExpense.findUnique({ where: { id } });
-    if (!row) throw new NotFoundException('Expense not found');
-    return row;
-  }
-
-  async updateExpense(userId: string, id: string, dto: Partial<ExpenseInput>, receipt?: Upload) {
-    const before = await this.expense(id);
-    const data: Record<string, unknown> = this.expenseData(dto);
-    if (dto.amount !== undefined || dto.vatPct !== undefined) Object.assign(data, this.withTotals(dto.amount ?? before.amount, dto.vatPct ?? before.vatPct));
-    if (receipt) Object.assign(data, { storedName: receipt.storedName, originalFilename: receipt.originalFilename, mimeType: receipt.mimeType });
-    const row = await this.prisma.companyExpense.update({ where: { id }, data });
-    const fields = ['expenseDate', 'payee', 'category', 'description', 'amount', 'vatPct', 'total', 'currency', 'projectId', 'paidAt', 'paymentMethod', 'reference'];
-    await this.audit.log({ userId, action: 'EDIT', module: 'COMMERCIAL', entityType: 'COMPANY_EXPENSE', entityId: id, projectId: null, metadata: { kind: 'FIELD_EDIT', model: 'CompanyExpense', changes: diff(before, row, fields), receiptReplaced: Boolean(receipt) } });
-    return row;
-  }
-
-  async deleteExpense(userId: string, id: string) {
-    const row = await this.expense(id);
-    await this.prisma.companyExpense.delete({ where: { id } });
-    await this.audit.log({ userId, action: 'DELETE', module: 'COMMERCIAL', entityType: 'COMPANY_EXPENSE', entityId: id, projectId: null, metadata: { kind: 'DELETED', payee: row.payee, total: row.total, currency: row.currency, date: row.expenseDate.toISOString() } });
-  }
-
-  async receipt(id: string) {
-    const row = await this.expense(id);
-    if (!row.storedName) throw new NotFoundException('No receipt is attached');
-    return { stored: row.storedName, mimeType: row.mimeType ?? 'application/octet-stream', filename: row.originalFilename ?? 'receipt' };
-  }
-
-  /** The expenses as CSV, for the accountant. */
-  async expensesCsv(year?: number) {
-    const rows = await this.expenses(year);
-    const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const head = ['Date', 'Payee', 'Category', 'Description', 'Project', 'Currency', 'Amount', 'VAT %', 'VAT', 'Total', 'Paid on', 'Method', 'Reference'];
-    const lines = rows.map((r) => [formatDay(r.expenseDate), r.payee, r.category, r.description, r.project?.name, r.currency, r.amount, r.vatPct, r.vat, r.total, r.paidAt ? formatDay(r.paidAt) : '', r.paymentMethod, r.reference].map(q).join(','));
-    return [head.map(q).join(','), ...lines].join('\r\n');
-  }
-
-  // ---- Overview ------------------------------------------------------------
-
-  /** The year at a glance, per currency: invoiced, received, outstanding,
-   * overdue, spent and net, month by month; who owes what. */
-  async overview(year: number) {
+  /** Income for the year, per currency (rand and naira are never added
+   * together): what was received, month by month, each payment, and what is
+   * still owed now. */
+  async income(year: number) {
     const from = new Date(Date.UTC(year, 0, 1));
     const to = new Date(Date.UTC(year + 1, 0, 1));
-    const [invoices, expenses] = await Promise.all([
-      this.prisma.feeInvoice.findMany({ where: { status: { not: 'CANCELLED' } } }),
-      this.prisma.companyExpense.findMany({ where: { expenseDate: { gte: from, lt: to } } }),
-    ]);
+    const invoices = await this.prisma.feeInvoice.findMany({ where: { status: { not: 'CANCELLED' } }, orderBy: { paidAt: 'desc' } });
     const projects = await this.projectNames(invoices.map((i) => i.projectId));
     const now = Date.now();
-    const currencies = [...new Set([...invoices.map((i) => i.currency), ...expenses.map((e) => e.currency)])].sort();
-    const inYear = (d: Date | null) => d != null && d >= from && d < to;
-    const month = (d: Date) => d.getUTCMonth();
-    const per = currencies.map((ccy) => {
-      const inv = invoices.filter((i) => i.currency === ccy);
-      const exp = expenses.filter((e) => e.currency === ccy);
-      const months = Array.from({ length: 12 }, () => ({ invoiced: 0, received: 0, spent: 0 }));
-      for (const i of inv) {
-        if (inYear(i.invoiceDate)) months[month(i.invoiceDate)].invoiced += i.total;
-        if (i.status === 'PAID' && inYear(i.paidAt)) months[month(i.paidAt!)].received += i.paidAmount ?? i.total;
-      }
-      for (const e of exp) months[month(e.expenseDate)].spent += e.total;
-      const open = inv.filter((i) => i.status === 'ISSUED');
-      const sum = (k: 'invoiced' | 'received' | 'spent') => round2(months.reduce((s, m) => s + m[k], 0));
-      return {
-        currency: ccy,
-        invoiced: sum('invoiced'),
-        received: sum('received'),
-        spent: sum('spent'),
-        net: round2(sum('received') - sum('spent')),
-        outstanding: round2(open.reduce((s, i) => s + i.total, 0)),
-        overdue: round2(open.filter((i) => i.dueDate && i.dueDate.getTime() < now).reduce((s, i) => s + i.total, 0)),
-        months: months.map((m) => ({ invoiced: round2(m.invoiced), received: round2(m.received), spent: round2(m.spent) })),
-        byCategory: [...new Set(exp.map((e) => e.category))].map((c) => ({ category: c, total: round2(exp.filter((e) => e.category === c).reduce((s, e) => s + e.total, 0)) })).sort((a, b) => b.total - a.total),
-      };
-    });
-    const owing = invoices
-      .filter((i) => i.status === 'ISSUED')
-      .sort((a, b) => (a.dueDate?.getTime() ?? 0) - (b.dueDate?.getTime() ?? 0))
-      .slice(0, 25)
-      .map((i) => {
-        const p = i.projectId ? projects.get(i.projectId) : null;
-        return { id: i.id, reference: invoiceRef(i), to: i.projectId ? (p?.client ?? 'The client') : (i.billTo ?? '—'), project: p ? p.name : null, total: i.total, currency: i.currency, dueDate: i.dueDate, overdue: Boolean(i.dueDate && i.dueDate.getTime() < now) };
-      });
-    return { year, currencies: per, owing };
+    const toWhom = (i: (typeof invoices)[number]) => (i.projectId ? (projects.get(i.projectId)?.client ?? 'The client') : (i.billTo ?? '—'));
+    const projectOf = (i: (typeof invoices)[number]) => (i.projectId ? (projects.get(i.projectId)?.name ?? null) : null);
+    const paidInYear = invoices.filter((i) => i.status === 'PAID' && i.paidAt && i.paidAt >= from && i.paidAt < to);
+    const open = invoices.filter((i) => i.status === 'ISSUED');
+    const currencies = [...new Set([...paidInYear.map((i) => i.currency), ...open.map((i) => i.currency)])].sort();
+    return {
+      year,
+      currencies: currencies.map((ccy) => {
+        const paid = paidInYear.filter((i) => i.currency === ccy);
+        const owed = open.filter((i) => i.currency === ccy);
+        const months = Array.from({ length: 12 }, () => 0);
+        for (const i of paid) months[i.paidAt!.getUTCMonth()] += i.paidAmount ?? i.total;
+        return {
+          currency: ccy,
+          received: round2(paid.reduce((s, i) => s + (i.paidAmount ?? i.total), 0)),
+          months: months.map(round2),
+          outstanding: round2(owed.reduce((s, i) => s + i.total, 0)),
+          overdue: round2(owed.filter((i) => i.dueDate && i.dueDate.getTime() < now).reduce((s, i) => s + i.total, 0)),
+        };
+      }),
+      received: paidInYear.map((i) => ({ id: i.id, reference: invoiceRef(i), from: toWhom(i), project: projectOf(i), amount: i.paidAmount ?? i.total, currency: i.currency, paidAt: i.paidAt, paymentReference: i.paymentReference })),
+      owing: open
+        .sort((a, b) => (a.dueDate?.getTime() ?? 0) - (b.dueDate?.getTime() ?? 0))
+        .map((i) => ({ id: i.id, reference: invoiceRef(i), to: toWhom(i), project: projectOf(i), total: i.total, currency: i.currency, dueDate: i.dueDate, overdue: Boolean(i.dueDate && i.dueDate.getTime() < now) })),
+    };
   }
 
   // ---- Notes on company records -------------------------------------------
 
-  /** Notes on an invoice or an expense (the standing rule: every record
-   * gets its notes thread). Administrators only, like the rest of Finance. */
+  /** Notes on an invoice (the standing rule: every record gets its notes
+   * thread). Administrators only, like the rest of Finance. */
   private async noteTarget(kind: string, id: string) {
     if (kind === 'invoice') {
       const inv = await this.prisma.feeInvoice.findUnique({ where: { id }, select: { id: true, projectId: true } });
       if (!inv) throw new NotFoundException('Invoice not found');
       return { entityType: 'FEE_INVOICE' as const, projectId: inv.projectId };
-    }
-    if (kind === 'expense') {
-      await this.expense(id);
-      return { entityType: 'COMPANY_EXPENSE' as const, projectId: null };
     }
     throw new NotFoundException('Not found');
   }

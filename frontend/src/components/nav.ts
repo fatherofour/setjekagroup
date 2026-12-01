@@ -1,7 +1,6 @@
 import {
   Wallet,
   Receipt,
-  ReceiptText,
   LayoutDashboard,
   Sun,
   FolderKanban,
@@ -164,17 +163,15 @@ export const COMPANY_NAV: NavEntry[] = [
     ],
   },
   {
-    // Setjeka Group's own money (the user, 1 Dec 2026): invoices, payments
-    // received, expenses and each project's fee. Apart from Commercial, and
-    // for administrators only.
+    // Setjeka Group's own money (the user, 1 Dec 2026), kept simple: "just
+    // invoice generation and income". Apart from Commercial; administrators
+    // only.
     label: 'Finance',
     icon: Wallet,
     adminOnly: true,
     children: [
-      { label: 'Overview', href: '/finance', icon: Wallet },
-      { label: 'Invoices', href: '/finance?tab=invoices', icon: Receipt },
-      { label: 'Expenses', href: '/finance?tab=expenses', icon: ReceiptText },
-      { label: 'Fee schedules', href: '/finance?tab=fees', icon: CalendarClock },
+      { label: 'Invoices', href: '/finance', icon: Receipt },
+      { label: 'Income', href: '/finance?tab=income', icon: Wallet },
     ],
   },
   {

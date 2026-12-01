@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { createReadStream, existsSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { AdminGuard } from '../auth/guards/admin.guard.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { JwtPayload } from '../auth/jwt-payload.js';
 import { MAX_UPLOAD_BYTES, fileFilter, generateStoredName, uploadRootDir } from '../project-documents/upload.util.js';
-import { EXPENSE_CATEGORIES, FinanceService } from './finance.service.js';
+import { FinanceService } from './finance.service.js';
 
 const CURRENCIES = ['ZAR', 'NGN', 'USD', 'EUR', 'GBP'];
 
@@ -37,32 +37,6 @@ class PaidDto {
 class CancelDto {
   @IsString() @MinLength(3) @MaxLength(500) reason!: string;
 }
-class ExpenseDto {
-  @IsDateString() expenseDate!: string;
-  @IsString() @MinLength(1) @MaxLength(200) payee!: string;
-  @IsIn(EXPENSE_CATEGORIES as unknown as string[]) category!: string;
-  @IsOptional() @IsString() @MaxLength(1000) description?: string;
-  @Type(() => Number) @IsNumber() @Min(0.01) amount!: number;
-  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) @Max(100) vatPct?: number;
-  @IsIn(CURRENCIES) currency!: string;
-  @IsOptional() @IsString() projectId?: string;
-  @IsOptional() @IsString() paidAt?: string;
-  @IsOptional() @IsString() @MaxLength(60) paymentMethod?: string;
-  @IsOptional() @IsString() @MaxLength(200) reference?: string;
-}
-class ExpenseEditDto {
-  @IsOptional() @IsDateString() expenseDate?: string;
-  @IsOptional() @IsString() @MinLength(1) @MaxLength(200) payee?: string;
-  @IsOptional() @IsIn(EXPENSE_CATEGORIES as unknown as string[]) category?: string;
-  @IsOptional() @IsString() @MaxLength(1000) description?: string;
-  @IsOptional() @Type(() => Number) @IsNumber() @Min(0.01) amount?: number;
-  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) @Max(100) vatPct?: number;
-  @IsOptional() @IsIn(CURRENCIES) currency?: string;
-  @IsOptional() @IsString() projectId?: string;
-  @IsOptional() @IsString() paidAt?: string;
-  @IsOptional() @IsString() @MaxLength(60) paymentMethod?: string;
-  @IsOptional() @IsString() @MaxLength(200) reference?: string;
-}
 class NoteDto {
   @IsString() @MinLength(1) @MaxLength(5000) body!: string;
 }
@@ -73,8 +47,6 @@ const upload = FileInterceptor('file', {
   fileFilter,
 });
 const asUpload = (f?: Express.Multer.File) => (f ? { storedName: f.filename, originalFilename: f.originalname, mimeType: f.mimetype } : undefined);
-/** Optional dates and ids arrive as '' from a form. */
-const clean = <T extends object>(dto: T): T => Object.fromEntries(Object.entries(dto).map(([k, v]) => [k, v === '' ? null : v])) as T;
 
 function sendFile(res: Response, f: { stored?: string; mimeType?: string; filename: string; pdf?: Uint8Array }) {
   res.setHeader('Content-Disposition', `inline; filename="${f.filename.replace(/"/g, '')}"`);
@@ -89,21 +61,15 @@ function sendFile(res: Response, f: { stored?: string; mimeType?: string; filena
   createReadStream(path).pipe(res);
 }
 
-/** Setjeka Group's own finances (1 Dec 2026). Administrators only. */
+/** Setjeka Group's invoices and income (1 Dec 2026). Administrators only. */
 @Controller('finance')
 @UseGuards(JwtAccessGuard, AdminGuard)
 export class FinanceController {
   constructor(private readonly finance: FinanceService) {}
 
-  @Get('overview')
-  overview(@Query('year') year?: string) {
-    const y = Number(year) || new Date().getUTCFullYear();
-    return this.finance.overview(y);
-  }
-
-  @Get('categories')
-  categories() {
-    return EXPENSE_CATEGORIES;
+  @Get('income')
+  income(@Query('year') year?: string) {
+    return this.finance.income(Number(year) || new Date().getUTCFullYear());
   }
 
   @Get('invoices')
@@ -151,46 +117,6 @@ export class FinanceController {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'inline; filename="Statement.pdf"');
     res.end(Buffer.from(pdf));
-  }
-
-  @Get('fee-schedules')
-  feeSchedules() {
-    return this.finance.feeSchedules();
-  }
-
-  @Get('expenses')
-  expenses(@Query('year') year?: string) {
-    return this.finance.expenses(Number(year) || undefined);
-  }
-
-  @Get('expenses.csv')
-  async expensesCsv(@Query('year') year: string | undefined, @Res() res: Response) {
-    const csv = await this.finance.expensesCsv(Number(year) || undefined);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="Setjeka expenses${year ? ` ${year}` : ''}.csv"`);
-    res.end('﻿' + csv);
-  }
-
-  @Post('expenses')
-  @UseInterceptors(upload)
-  createExpense(@CurrentUser() u: JwtPayload, @Body() dto: ExpenseDto, @UploadedFile() file?: Express.Multer.File) {
-    return this.finance.createExpense(u.sub, clean(dto), asUpload(file));
-  }
-
-  @Patch('expenses/:id')
-  @UseInterceptors(upload)
-  updateExpense(@CurrentUser() u: JwtPayload, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ExpenseEditDto, @UploadedFile() file?: Express.Multer.File) {
-    return this.finance.updateExpense(u.sub, id, clean(dto), asUpload(file));
-  }
-
-  @Delete('expenses/:id')
-  deleteExpense(@CurrentUser() u: JwtPayload, @Param('id', ParseUUIDPipe) id: string) {
-    return this.finance.deleteExpense(u.sub, id);
-  }
-
-  @Get('expenses/:id/receipt')
-  async receipt(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
-    sendFile(res, await this.finance.receipt(id));
   }
 
   @Get('notes/:kind/:id')

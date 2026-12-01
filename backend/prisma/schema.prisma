@@ -1182,7 +1182,8 @@ enum CommentEntityType {
   FEE_INVOICE
   // Lessons learned (item 20).
   LESSON_LEARNED
-  // Company Finance (1 Dec 2026)
+  // Company expenses (1 Dec 2026), since removed; the value stays because
+  // Postgres can't drop an enum value.
   COMPANY_EXPENSE
 }
 
@@ -5746,35 +5747,6 @@ model FeeInvoice {
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
-  @@index([projectId])
-}
-
-// Setjeka Group's own spending (company Finance, 1 Dec 2026): what was
-// paid, to whom, for what, with the receipt. Optionally against a project.
-model CompanyExpense {
-  id               String    @id @default(uuid())
-  expenseDate      DateTime
-  payee            String
-  category         String
-  description      String?
-  amount           Float
-  vatPct           Float     @default(0)
-  vat              Float     @default(0)
-  total            Float
-  currency         String
-  projectId        String?
-  paidAt           DateTime?
-  paymentMethod    String?
-  reference        String?
-  storedName       String?
-  originalFilename String?
-  mimeType         String?
-  createdById      String
-  createdByName    String
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
-
-  @@index([expenseDate])
   @@index([projectId])
 }
 

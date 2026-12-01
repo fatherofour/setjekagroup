@@ -128,8 +128,8 @@ export function ProjectCommercial({ projectId, currency, contractForm = null, is
         <>
           {admin && (
             <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-900 dark:text-slate-300">
-              Setjeka&apos;s fees are kept in{' '}
-              <Link href="/finance?tab=fees" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+              Setjeka&apos;s invoices are raised and tracked in{' '}
+              <Link href="/finance" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
                 Finance
               </Link>
               , apart from the project&apos;s Commercial.

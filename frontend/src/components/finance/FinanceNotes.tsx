@@ -13,8 +13,8 @@ interface Note {
   author: { fullName: string };
 }
 
-/** Notes on a company invoice or expense (every record has its notes). */
-export function FinanceNotes({ kind, id }: { kind: 'invoice' | 'expense'; id: string }) {
+/** Notes on an invoice (every record has its notes). */
+export function FinanceNotes({ kind, id }: { kind: 'invoice'; id: string }) {
   const { authedFetch } = useAuth();
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [body, setBody] = useState('');

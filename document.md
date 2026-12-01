@@ -4767,11 +4767,8 @@ had relabelled Commercial as Finance; that is undone (menus, the project
 tab and the guide read Commercial again).
 
 - **Finance** (`/finance`, company menu, **administrators only**: menu
-  `adminOnly`, API behind `AdminGuard`):
-  - *Overview*: per currency (never added across), for a chosen year:
-    invoiced, received, spent, net (received minus spent), outstanding and
-    overdue now; received and spent month by month; spent by category; who
-    owes what (unpaid invoices, oldest due first).
+  `adminOnly`, API behind `AdminGuard`). Kept simple at the user's word
+  (1 Dec 2026): "just invoice generation and income".
   - *Invoices*: every invoice Setjeka raises in one list and one numbering
     (INV-0001...): a project's fee (to the project's client, in its
     currency) or **to anyone else** (`FeeInvoice.projectId` now optional,
@@ -4779,24 +4776,26 @@ tab and the guide read Commercial again).
     letterhead or attach one made elsewhere; payment received (date,
     amount, reference); undo; cancel with a reason; a statement PDF per
     customer; notes on each.
-  - *Expenses* (`CompanyExpense`): date, paid to, category (a fixed list,
-    `EXPENSE_CATEGORIES`), what for, amount, VAT and total, currency,
-    optionally a project, paid on / how / reference, the receipt attached;
-    edit, delete (audited), notes, CSV for the accountant.
-  - *Fee schedules*: each project's fee (schedule, scheduled, invoiced,
-    paid, outstanding) and, opened, its schedule, instalments and invoices
-    (the same fees panel as before) and statement.
+  - *Income* (`GET /api/finance/income?year=`): per currency (never added
+    across), what was received in the year and month by month, each
+    payment received, and what is still owed (overdue marked).
+  - Company expenses, a spending overview and fee schedules were built the
+    same day and removed at the user's word (migration
+    `20261201200000_finance_simplified` drops `CompanyExpense`; none were
+    recorded). Project fee schedules remain behind the project's fees API
+    and its old link, but have no Finance screen.
 - **Project fees** (`/api/projects/:id/fees`) are now managed by
   administrators only; other Setjeka staff get 403. The project's client
   still sees its own invoices on the portal. Commercial no longer lists
   Setjeka's fees; the old link (`?tab=commercial&ctab=fees`) still opens
   them for an administrator, pointing to Finance.
-- **Notes** on company records: `Comment_has_owner_check` now also allows a
-  note with neither project nor opportunity when it is on a `FEE_INVOICE` or
-  `COMPANY_EXPENSE` (migration `20261201191000_company_notes`); read and
-  written through `/api/finance/notes/:kind/:id`.
-- Migrations `20261201190000_company_finance`, `20261201191000_company_notes`.
-- Tested: `e2e/company-finance.mjs`, 32/32; `golive-06-fees` updated for
+- **Notes** on invoices that aren't for a project: `Comment_has_owner_check`
+  now also allows a note with neither project nor opportunity on a
+  `FEE_INVOICE` (migration `20261201191000_company_notes`); read and written
+  through `/api/finance/notes/invoice/:id`.
+- Migrations `20261201190000_company_finance`, `20261201191000_company_notes`,
+  `20261201200000_finance_simplified`.
+- Tested: `e2e/company-finance.mjs`, 25/25; `golive-06-fees` updated for
   administrators only (25/25).
 
 ## 3. Frontend (Next.js)

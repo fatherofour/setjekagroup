@@ -179,7 +179,7 @@ export function FinanceInvoices() {
               <div className="sm:col-span-3">
                 <label className={labelClass} htmlFor="inv-project">Project</label>
                 <Select id="inv-project" aria-label="Project" value={form.projectId} onChange={(v) => setForm({ ...form, projectId: v })} options={[{ value: '', label: 'Choose the project' }, ...projects.map((p) => ({ value: p.id, label: `${p.name}${p.projectCode ? ` (${p.projectCode})` : ''}` }))]} />
-                <p className="mt-1 text-xs text-slate-500">To the project&apos;s client, in the project&apos;s currency. To invoice a scheduled month, use Fee schedules.</p>
+                <p className="mt-1 text-xs text-slate-500">To the project&apos;s client, in the project&apos;s currency.</p>
               </div>
             ) : (
               <>
