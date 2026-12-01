@@ -4558,6 +4558,50 @@ The user: the project name should be a dropdown of the approved opportunities. P
   - Saving creates the project with the opportunity's name, at Inception, with the edited budget, developer, location and coordinates.
   - The opportunity is converted to that project, and the client's login joins as the client.
 
+### 2.66 The hotel operator and its portal (2026-12-01)
+
+From the App Review meeting with Setjeka (29 Nov 2026; minutes in
+`Minutes - App Review 29 Nov 2026.docx`). In hospitality the owner pays
+Setjeka (the client) and a separate operator runs the hotel (e.g.
+Mövenpick). The operator needs its own, minimal view.
+
+- **Role.** `ProjectMemberRole.OPERATOR` (migration
+  `20261201090000_operator_role`). Setjeka adds the operator on a project's
+  Team tab (role "Operator (runs the hotel or facility)", tick "Invite as
+  user"); the set-password link comes back as for any invite. The operator
+  has no rows on the role matrix, and the Permissions matrix screen leaves
+  the role out (it would have no effect).
+- **Portal.** `/operator` (the operator's projects: stage, planned vs actual
+  %, forecast finish, number of drawings) and `/operator/projects/:id`
+  (planned against actual for the whole programme and each activity, with
+  filters Now and next 2 weeks / Behind / Milestones / Everything; and the
+  current drawings, latest revision of each sheet on the register, opened
+  in a new tab). API: `GET /api/operator-portal/projects`,
+  `/projects/:id`, `/projects/:id/drawings/:documentId/file`
+  (`backend/src/portal/operator-portal.*`).
+- **Planned vs actual.** Planned dates come from the latest programme
+  baseline; with no baseline the current dates stand in. "Planned by
+  today" is the share of each activity's planned span already elapsed;
+  the project figure is weighted by duration over tasks. An activity is
+  Behind when 10+ points under plan or forecast to finish after its
+  planned end; Ahead when 10+ points over.
+- **Never shown:** money (value, budget, fees, certificates), approvals,
+  team contact details (only the Setjeka project manager's name), notes,
+  photos, documents other than drawings.
+- **The fence.** `OperatorFenceInterceptor` (global): a login whose only
+  part on any project is OPERATOR, with no client or firm portal, may call
+  only `/api/auth/*`, `/api/operator-portal/*` and `/api/notifications*`;
+  any outside login whose only part on a project is OPERATOR can't open
+  `/api/projects/:id/...` for it. Internal staff and admins are never
+  affected. The menu shows such a login only Notifications and Operator
+  Portal, with no project picker, search or assistant; signing in lands on
+  `/operator`. `/auth/login` and `/auth/me` return `operator: true`.
+- Also: the sidebar's back link inside a project reads "All projects"
+  (was "All of Setjeka"; Setjeka is also the owner's name).
+- Tested: `e2e/operator-portal.mjs`, 34/34 (portal content, no money,
+  drawing download, 10 refused routes, staff unaffected, phone and desktop
+  screens).
+
 ## 3. Frontend (Next.js)
 
 ### 3.1 App shell

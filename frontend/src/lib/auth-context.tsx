@@ -17,6 +17,8 @@ export interface AuthUser {
   contractorId?: string | null;
   /** How this person reads dates (M-07); DD/MM/YYYY when not set. */
   dateFormat?: string;
+  /** A hotel operator's login (29 Nov 2026): works in the operator portal. */
+  operator?: boolean;
 }
 
 interface TokenPair {

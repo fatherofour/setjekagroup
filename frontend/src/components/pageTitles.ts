@@ -40,6 +40,7 @@ const PAGE_TITLES: Record<string, PageTitle> = {
   '/estimates': { label: 'Estimates', icon: Calculator },
   '/rough-estimates': { label: 'Rough estimates', icon: Calculator },
   '/portal': { label: 'My Projects', icon: FolderKanban },
+  '/operator': { label: 'Operator Portal', icon: FolderKanban },
   '/portal/opportunities': { label: 'My Developments', icon: Lightbulb },
   '/portal/rfqs': { label: 'My RFQs', icon: FileSignature },
   '/notifications': { label: 'Notifications', icon: Bell },

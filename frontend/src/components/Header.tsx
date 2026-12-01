@@ -12,6 +12,7 @@ import { StageBadge } from './StageBadge';
 import { SearchPalette } from './SearchPalette';
 import { NotificationBell } from './NotificationBell';
 import { getPageTitle } from './pageTitles';
+import { isOperatorUser } from '@/lib/portal';
 import { openGuide } from './guide/Guide';
 
 function UserMenu() {
@@ -87,6 +88,9 @@ function PageTitleText() {
 }
 
 export function Header({ onMenuClick }: { onMenuClick: () => void }) {
+  // An operator's login (29 Nov 2026) has no projects to switch or search.
+  const { user } = useAuth();
+  const operator = isOperatorUser(user);
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 dark:border-slate-800 dark:bg-slate-900 sm:px-6">
@@ -101,8 +105,8 @@ export function Header({ onMenuClick }: { onMenuClick: () => void }) {
         >
           <Menu size={20} strokeWidth={1.75} />
         </button>
-        <ProjectSwitcher />
-        <StageBadge />
+        {!operator && <ProjectSwitcher />}
+        {!operator && <StageBadge />}
         <ChevronRight size={14} className="hidden shrink-0 text-slate-300 lg:block dark:text-slate-600" />
         <Suspense fallback={null}>
           <PageTitleText />
@@ -111,7 +115,7 @@ export function Header({ onMenuClick }: { onMenuClick: () => void }) {
 
       {/* center: functional project search (⌘K) */}
       <div className="flex flex-1 justify-center px-2">
-        <SearchPalette />
+        {!operator && <SearchPalette />}
       </div>
 
       {/* right: notifications, help, theme, avatar */}

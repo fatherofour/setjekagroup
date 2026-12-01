@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { OperatorFenceInterceptor } from './common/operator-fence.interceptor.js';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
@@ -156,6 +157,6 @@ import { CommercialModule } from './commercial/commercial.module.js';
     CommercialModule,
   ],
   controllers: [AppController],
-  providers: [AppService, { provide: APP_INTERCEPTOR, useClass: AuditLogInterceptor }],
+  providers: [AppService, { provide: APP_INTERCEPTOR, useClass: AuditLogInterceptor }, { provide: APP_INTERCEPTOR, useClass: OperatorFenceInterceptor }],
 })
 export class AppModule {}

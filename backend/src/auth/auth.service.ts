@@ -57,6 +57,7 @@ export class AuthService {
         clientId: string | null;
         contractorId: string | null;
         dateFormat: string;
+        operator: boolean;
       };
     }
   > {
@@ -90,6 +91,7 @@ export class AuthService {
         clientId: user.clientId,
         contractorId: user.contractorId,
         dateFormat: user.dateFormat,
+        operator: await this.usersService.isOperator(user),
       },
     };
   }

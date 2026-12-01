@@ -219,6 +219,8 @@ enum ProjectMemberRole {
   HSE_MANAGER
   CONTRACTOR
   CLIENT
+  // The hotel operator (29 Nov 2026): sees only the operator portal.
+  OPERATOR
   OTHER
 }
 

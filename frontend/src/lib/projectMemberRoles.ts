@@ -19,6 +19,7 @@ export type ProjectMemberRole =
   | 'HSE_MANAGER'
   | 'CONTRACTOR'
   | 'CLIENT'
+  | 'OPERATOR'
   | 'OTHER';
 
 export const PROJECT_MEMBER_ROLES: { value: ProjectMemberRole; label: string }[] = [
@@ -38,6 +39,8 @@ export const PROJECT_MEMBER_ROLES: { value: ProjectMemberRole; label: string }[]
   { value: 'HSE_MANAGER', label: 'HSE Manager' },
   { value: 'CONTRACTOR', label: 'Contractor' },
   { value: 'CLIENT', label: 'Client / Developer' },
+  // The hotel operator (29 Nov 2026): sees only the operator portal.
+  { value: 'OPERATOR', label: 'Operator (runs the hotel or facility)' },
   { value: 'OTHER', label: 'Other' },
 ];
 

@@ -143,7 +143,8 @@ export function PermissionsMatrixPanel() {
               </tr>
             </thead>
             <tbody>
-              {PROJECT_MEMBER_ROLES.map((r) => (
+              {/* The operator is fenced into its own portal, whatever the matrix says. */}
+              {PROJECT_MEMBER_ROLES.filter((r) => r.value !== 'OPERATOR').map((r) => (
                 <tr key={r.value} className="border-b border-slate-100 dark:border-slate-800">
                   <td className="py-2 pr-3 text-slate-700 dark:text-slate-200">{r.label}</td>
                   {ACTIONS.map((a) => (

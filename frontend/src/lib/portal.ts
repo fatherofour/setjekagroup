@@ -5,6 +5,21 @@ export function isClientUser(user: Pick<AuthUser, 'accountType' | 'role' | 'clie
   return Boolean(user && user.accountType !== 'INTERNAL' && user.role !== 'ADMIN' && user.clientId);
 }
 
+/** A hotel operator's login (29 Nov 2026): an outside account on a
+ * project as the OPERATOR, with no client or firm portal. The API keeps it
+ * to the operator portal; the screens send it there. */
+export function isOperatorUser(user: Pick<AuthUser, 'accountType' | 'role' | 'clientId' | 'contractorId' | 'operator'> | null | undefined) {
+  return Boolean(user && user.operator && user.accountType !== 'INTERNAL' && user.role !== 'ADMIN' && !user.clientId && !user.contractorId);
+}
+
+/** Where a login starts. */
+export function homeFor(user: AuthUser | null | undefined) {
+  if (!user) return '/login';
+  if (isOperatorUser(user)) return '/operator';
+  if (isClientUser(user)) return '/portal';
+  return '/dashboard';
+}
+
 /** Clients work in their portal rather than the full project workspace, so
  * a link into a project's tabs opens the client's portal page for it. */
 export function clientLink(link: string, user: Pick<AuthUser, 'accountType' | 'role' | 'clientId'> | null | undefined) {

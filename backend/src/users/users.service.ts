@@ -11,6 +11,13 @@ export const MAX_FAILED_LOGINS = 6;
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** A hotel operator's login (29 Nov 2026): an outside account that is an
+   * OPERATOR on a project. The frontend sends it to the operator portal. */
+  async isOperator(user: { id: string; accountType: string }) {
+    if (user.accountType !== 'EXTERNAL') return false;
+    return Boolean(await this.prisma.projectMember.findFirst({ where: { userId: user.id, role: 'OPERATOR' }, select: { id: true } }));
+  }
+
   findByEmail(email: string): Promise<User | null> {
     return this.prisma.user.findUnique({ where: { email } });
   }
