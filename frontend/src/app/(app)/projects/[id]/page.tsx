@@ -1,5 +1,6 @@
 'use client';
 
+import { ConceptApprovalPanel } from '@/components/signoff/ConceptApprovalPanel';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -570,6 +571,8 @@ export default function ProjectDetailPage() {
       </div>
       )}
 
+      {/* The client approves the concept before Design (29 Nov 2026, item 18). */}
+      {tab === 'overview' && !project.closureType && <ConceptApprovalPanel projectId={project.id} stage={project.stage} />}
       {tab === 'overview' && !project.closureType && <StageGatePanel currentStage={project.stage} projectId={project.id} onStageChanged={loadProject} />}
       {tab === 'overview' && <CloseoutPanel projectId={project.id} isClient={isClient} onChanged={loadProject} />}
       {tab === 'overview' && <ProjectOverviewDashboard projectId={project.id} />}

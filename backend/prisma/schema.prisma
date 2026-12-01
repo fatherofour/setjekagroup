@@ -302,6 +302,8 @@ enum OrganisationAppointmentStatus {
 }
 
 model User {
+  conceptRequests ConceptApproval[] @relation("ConceptRequestedBy")
+  conceptDecisions ConceptApproval[] @relation("ConceptDecidedBy")
   id                  String          @id @default(uuid())
   email               String          @unique
   passwordHash        String
@@ -3527,6 +3529,8 @@ enum ApprovalSubject {
   PROJECT_COMPLETION
   // The client's investment decision on an opportunity (28 Nov 2026).
   INVESTMENT_DECISION
+  // The client's approval of the concept design (1 Dec 2026, item 18).
+  CONCEPT_APPROVAL
 }
 
 enum DocumentApprovalStatus {
@@ -5753,5 +5757,34 @@ model PhotoDispute {
 enum PhotoDisputeStatus {
   OPEN
   RESOLVED
+}
+
+// The client's approval of the concept design (item 18), signed like the
+// investment decision, before the project goes from Concept to Design.
+model ConceptApproval {
+  id               String                @id @default(uuid())
+  projectId        String
+  summary          String
+  requestComment   String?
+  documentIds      String[]              @default([])
+  status           ConceptApprovalStatus @default(PENDING)
+  outcome          ApprovalOutcome?
+  requestedById    String
+  requestedBy      User                  @relation("ConceptRequestedBy", fields: [requestedById], references: [id])
+  decidedById      String?
+  decidedBy        User?                 @relation("ConceptDecidedBy", fields: [decidedById], references: [id])
+  decidedAt        DateTime?
+  decisionComment  String?
+  approvalRecordId String?
+  createdAt        DateTime              @default(now())
+
+  @@index([projectId])
+}
+
+enum ConceptApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
 }
 

@@ -209,9 +209,17 @@ export class ReopenService {
     }
   }
 
-  /** Item 18 fills this in (the client's concept approval). */
-  protected reopenConcept(id: string): Promise<Reopened> {
-    void id;
-    throw new BadRequestException('This kind of decision cannot be reopened');
+  /** The client's concept approval (item 18): back to the client while the
+   * project is still at Concept (or earlier). */
+  protected async reopenConcept(id: string): Promise<Reopened> {
+    const c = await this.prisma.conceptApproval.findUnique({ where: { id } });
+    if (!c) throw new NotFoundException('Concept approval not found');
+    if (c.status !== 'APPROVED' && c.status !== 'REJECTED') throw new BadRequestException('The client has not decided on the concept');
+    const project = await this.prisma.project.findUniqueOrThrow({ where: { id: c.projectId }, select: { stage: true, name: true } });
+    if (!['INCEPTION', 'CONCEPT'].includes(project.stage)) throw new BadRequestException('The project has moved on to design since; it cannot be reopened');
+    const latest = await this.prisma.conceptApproval.findFirst({ where: { projectId: c.projectId }, orderBy: { createdAt: 'desc' } });
+    if (latest?.id !== c.id) throw new BadRequestException('Only the latest concept approval can be reopened');
+    await this.prisma.conceptApproval.update({ where: { id }, data: { status: 'PENDING', outcome: null, decidedById: null, decidedAt: null, decisionComment: null, approvalRecordId: null } });
+    return { projectId: c.projectId, opportunityId: null, title: `${project.name}: concept design`, previousOutcome: c.outcome ?? c.status, approvalRecordId: c.approvalRecordId, module: 'STAGE_GATE', entityType: 'PROJECT', entityId: c.projectId, clientLink: `/portal/projects/${c.projectId}#concept` };
   }
 }
