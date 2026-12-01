@@ -13,6 +13,7 @@ export interface EligibleConsultant {
   prequalificationStatus: string;
   hasPortalAccess: boolean;
   rating: RatingSummary;
+  compliance: { required: number; onFile: number; verified: number; expired: number } | null;
 }
 
 export interface RankingEntry {

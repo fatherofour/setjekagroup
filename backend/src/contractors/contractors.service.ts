@@ -6,6 +6,7 @@ import type { FindContractorsDto } from './dto/find-contractors.dto.js';
 import type { UpdateStatusDto } from './dto/update-status.dto.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { computeComplianceStatus } from '../compliance-records/compliance-status.util.js';
+import { complianceSummaries } from '../common/vendor-standing.js';
 
 const DETAIL_INCLUDE = {
   contacts: { orderBy: { isPrimary: 'desc' } },
@@ -21,7 +22,7 @@ const DETAIL_INCLUDE = {
 export class ContractorsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  findAll(filters: FindContractorsDto = {}) {
+  async findAll(filters: FindContractorsDto = {}) {
     const where: Prisma.ContractorWhereInput = {};
     if (filters.classification) where.classifications = { has: filters.classification };
     if (filters.discipline) where.disciplines = { has: filters.discipline };
@@ -31,7 +32,11 @@ export class ContractorsService {
     if (filters.country) where.country = { contains: filters.country, mode: 'insensitive' };
     if (filters.search) where.name = { contains: filters.search, mode: 'insensitive' };
 
-    return this.prisma.contractor.findMany({ where, orderBy: { name: 'asc' } });
+    const firms = await this.prisma.contractor.findMany({ where, orderBy: { name: 'asc' } });
+    // How complete each firm's compliance file is, for the RFQ pickers'
+    // badges (29 Nov 2026 review, item 16: shown, never a block).
+    const compliance = await complianceSummaries(this.prisma, firms.map((f) => f.id));
+    return firms.map((f) => ({ ...f, compliance: compliance.get(f.id) ?? null }));
   }
 
   async findOne(id: string) {

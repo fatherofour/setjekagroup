@@ -4818,3 +4818,12 @@ setup and redeploy steps: `deploy/README.md`. Summary:
   date after every commit (see `MEMORY.md`) — production redeploy is now
   just `git pull && docker compose -f docker-compose.prod.yml up -d
   --build` on the VPS, no tar-over-SSH workaround needed.
+
+### 2.66 Compliance never blocks (2026-12-01)
+
+Setjeka, at the 29 Nov 2026 review (item 16): "I just don't want those to be a hindrance for us to move the project forward ... good to have some of those things on file." Contractor compliance documents (registration, licence, tax, insurance, HSE, profile) are kept on file but never stop an RFQ, an appointment or progress.
+
+- **RFQ lists include unapproved firms.** The consultant RFQ list (`GET /consultants?discipline=`) lists every firm in the discipline whose registration is Draft, Submitted, Under review, More information required or Approved. Only firms Setjeka itself rejected, suspended or archived are left out. The project RFQ "invite a vendor" list leaves out archived firms only.
+- **Standing as a badge.** Each firm shows "Not yet approved" (unless approved) and "Docs n/m verified" (plus "k expired"), worked out at read time by `common/vendor-standing.ts` from the classification's required documents. The directory list (`GET /contractors`) carries the same `compliance` summary.
+- The Compliance tab says the documents are kept on file and never block.
+- **Checked (1 Dec, local, throwaway records): 7 of 7** (`e2e/golive-16-compliance.mjs`): a Draft firm with one unverified document is listed with its badge, and is invited to a project RFQ.
