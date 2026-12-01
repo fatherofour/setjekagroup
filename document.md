@@ -4738,6 +4738,24 @@ Setjeka, 29 Nov 2026 review (item 17): "I think that needed by date, those dates
 - `OpportunityApproval.milestoneId`, `ConsentApproval.scheduleActivityId` and `neededBy` (migration `20261201170000_needed_by_follows_programme`); `common/linked-dates.ts`.
 - **Checked (1 Dec, local, throwaway records): 11 of 11** (`e2e/golive-17-needed-by.mjs`): a land right linked to a milestone takes its date and follows it when it moves; another opportunity's milestone is refused; unlinked keeps its own date; a consent linked to an activity is needed by its start and follows it when it moves.
 
+### 2.79 Lessons learned at every stage, and the report (2026-12-01)
+
+Setjeka, 29 Nov 2026 review (item 20): "at the end of each project, we also have something called lessons learned ... just to see how we could have done the project better ... I almost want to add a lessons learned tab at every stage."
+
+- **Project › Lessons learned** (`?tab=lessons`; in the menu under Reports & registers, a link added, none moved): a lesson has its stage (the project's current stage by default), a title, what happened, its impact, what to do next time, an optional category, and who recorded it and when. Filter by stage; edit; delete; notes & actions on each lesson.
+- **The lessons learned report**, stage by stage, as a PDF on the letterhead (`GET /projects/:id/lessons/report.pdf`), for the end of the project or at any time.
+- **Setjeka's own record:** outside parties (the client, consultants, contractors) get 403 and don't see the tab. Edits are audited with before and after (and can be reversed, 2.72); deletions are audited with what was deleted.
+- `LessonLearned` (migration `20261201180000_lessons_learned`), `backend/src/lessons`, `components/project/LessonsPanel.tsx`.
+
+### 2.80 The client rates the firms first; Setjeka rates on top (2026-12-01)
+
+Item 21 of the 29 Nov 2026 review (Andrew: "the rating comes from the client first. And then you add your own rating on top of the client's rating"; Setjeka: "at the end of the project, to say that they've done well").
+
+- **The client rates on its portal** at Close-out or once the project is completed: each firm appointed on the project, 1 to 5 stars with a comment ("Rate the firms on this project", `GET/POST /client-portal/projects/:id/ratings`). A rating can't be changed once given. Setjeka's team on the project is told, with a pointer to add its own.
+- **Setjeka rates on top** (Contractors › the firm › Ratings, as before), but only after the client has rated that appointment, on projects with a client login. Setjeka can no longer enter, change or remove a client's own rating. On a project with no client login Setjeka still records the client's feedback for them, as before.
+- **Both are kept**, and the track record used to rank firms for RFQs counts both (as before), now with the clients' and Setjeka's averages shown apart (`rating.clientAverage`, `rating.setjekaAverage`).
+- `backend/src/organisation-ratings/client-ratings.*`, `components/portal/ClientRatingsPanel.tsx`. No migration: `OrganisationRating.raterType` already told them apart.
+
 ## 3. Frontend (Next.js)
 
 ### 3.1 App shell

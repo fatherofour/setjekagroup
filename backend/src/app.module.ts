@@ -81,6 +81,7 @@ import { CommercialModule } from './commercial/commercial.module.js';
 import { ChecklistsModule } from './checklists/checklists.module.js';
 import { FeesModule } from './fees/fees.module.js';
 import { ConceptApprovalsModule } from './concept-approvals/concept-approvals.module.js';
+import { LessonsModule } from './lessons/lessons.module.js';
 
 @Module({
   imports: [
@@ -161,6 +162,7 @@ import { ConceptApprovalsModule } from './concept-approvals/concept-approvals.mo
     ChecklistsModule,
     FeesModule,
     ConceptApprovalsModule,
+    LessonsModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_INTERCEPTOR, useClass: AuditLogInterceptor }, { provide: APP_INTERCEPTOR, useClass: OperatorFenceInterceptor }],

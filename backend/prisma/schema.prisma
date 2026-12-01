@@ -660,11 +660,10 @@ model PaymentRecord {
   @@index([appointmentId])
 }
 
-// Only two rater types exist today. CLIENT ratings are recorded by
-// Setjeka staff on the client's behalf (phone/email feedback) — there is
-// no client-facing portal/auth in this app yet for clients to submit their
-// own rating directly (see MEMORY.md); this is deliberately NOT an
-// unauthenticated public endpoint until that exists.
+// Only two rater types exist. Since 1 Dec 2026 (item 21) the client rates
+// each firm in its own portal at the end of the project, and Setjeka adds
+// its INTERNAL rating after. On a project with no client login Setjeka
+// still records the client's feedback on its behalf.
 enum RaterType {
   INTERNAL
   CLIENT
@@ -1181,6 +1180,8 @@ enum CommentEntityType {
   PLANT_ITEM
   // Setjeka's fee invoices (29 Nov 2026 review, item 6).
   FEE_INVOICE
+  // Lessons learned (item 20).
+  LESSON_LEARNED
 }
 
 model Comment {
@@ -5801,5 +5802,24 @@ enum ConceptApprovalStatus {
   APPROVED
   REJECTED
   WITHDRAWN
+}
+
+// A lesson learned on a project, at any stage (item 20): what happened, its
+// impact, what to do next time, and who recorded it. Setjeka's own record.
+model LessonLearned {
+  id             String       @id @default(uuid())
+  projectId      String
+  stage          ProjectStage
+  title          String
+  whatHappened   String
+  impact         String?
+  nextTime       String
+  category       String?
+  recordedById   String
+  recordedByName String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([projectId])
 }
 

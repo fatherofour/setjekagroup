@@ -123,6 +123,8 @@ export class RecordAccessService {
 
     // Setjeka's fee invoices: Setjeka and the project's client only (item 6).
     if (entityType === 'FEE_INVOICE') return roles.includes('CLIENT');
+    // Lessons learned are Setjeka's own record (item 20).
+    if (entityType === 'LESSON_LEARNED') return false;
 
     // A letter or instruction: its author, its recipients and Setjeka.
     if (entityType === 'COMMUNICATION') {

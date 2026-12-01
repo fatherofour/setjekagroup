@@ -167,6 +167,8 @@ These were built on the user's go-ahead; the scope is still to confirm (1.1).
 - **Concept design approval (1 Dec, item 18).** The project can't be put forward from Concept to Design until the client has approved the concept design in its portal. Please confirm this should be a hard rule on every project (Setjeka can still reopen a decision, but there's no override to skip the concept approval).
 - **Refurbishment business cases (1 Dec, item 19).** A revamp starts from the existing building's value as it stands, adds the works (with fees and contingency on them), strip-out and the income lost during the works, and is valued after the works as a sale or a letting. Please have the DM or QS confirm this is how Setjeka appraises a refurbishment.
 - **Needed-by dates following the programme (1 Dec, item 17).** Land rights follow a Stage 0 milestone's target date; project consents follow a programme activity's start. The dates update when their list is opened, not in the background.
+- **Lessons learned (1 Dec, item 20)** are Setjeka's own record; the client and the firms don't see them. Should the end-of-project report go to the client too?
+- **Ratings (1 Dec, item 21).** The client rates each firm at Close-out in its portal, and Setjeka can add its rating only after the client's. If a client never rates, Setjeka can't add its own on that project. Should Setjeka be able to go ahead after, say, 30 days?
 - **The QR check page is public.** Anyone with the signed document can open its record: the project name, who signed and when. It shows nothing else, and the reference can't be guessed.
 
 ## 6. Owed by us (the supplier)
