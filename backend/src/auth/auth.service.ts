@@ -1,4 +1,5 @@
 import { randomBytes, createHash } from 'node:crypto';
+import { MailService } from '../mail/mail.service.js';
 import { Injectable, Logger, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
@@ -13,6 +14,9 @@ export interface TokenPair {
 }
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
+// An invitation is opened when the person gets round to it (often from
+// WhatsApp), so its set-password link lasts a week (1 Dec 2026, item 12).
+const INVITE_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // One message for a wrong password, an unknown email and a locked account,
 // so the reply never confirms that an address has an account (critique
 // V3-H-03). It says what happens after six tries.
@@ -31,6 +35,7 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly mail: MailService,
   ) {}
 
   async validateUser(email: string, password: string) {
@@ -128,21 +133,48 @@ export class AuthService {
     // Email delivery (Resend) is not wired up yet - logging the link here is
     // the deliberate stand-in so the reset flow can be tested end to end
     // until that's in place.
-    this.logger.log(`Password reset requested for ${user.email}: ${resetLink}`);
+    this.logger.log(`Password reset requested for ${user.email}`);
+    // Emailed when an SMTP server is set up (1 Dec 2026); otherwise the mail
+    // service writes it to the log, as before.
+    await this.mail.send({
+      to: user.email,
+      subject: 'Reset your Setjeka password',
+      paragraphs: [`Dear ${user.fullName},`, 'Someone asked to reset the password for your Setjeka account. If it was you, use the button below within the hour. If not, you can ignore this email.'],
+      action: { label: 'Reset your password', path: resetLink },
+    });
   }
 
   /** Generates a fresh set-password/reset link for `user` and stores its
    * hash, reusing the same token mechanism for both "forgot password" and
    * the Administration invite flow (no email provider is connected yet -
    * both flows return/log the link for manual sharing). */
-  async generateResetLink(user: User): Promise<string> {
+  async generateResetLink(user: User, ttlMs = RESET_TOKEN_TTL_MS): Promise<string> {
     const token = randomBytes(32).toString('hex');
     const tokenHash = this.hashResetToken(token);
-    const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+    const expiresAt = new Date(Date.now() + ttlMs);
     await this.usersService.setResetToken(user.id, tokenHash, expiresAt);
 
     const frontendOrigin = this.configService.get<string>('FRONTEND_ORIGIN') ?? 'http://localhost:3000';
     return `${frontendOrigin}/reset-password?token=${token}`;
+  }
+
+  /** A portal or platform invitation (29 Nov 2026 review, item 12): the
+   * set-password link, emailed to the person when an SMTP server is set up,
+   * and always returned so Setjeka can copy it and share it (e.g. on
+   * WhatsApp). `emailed` says what happened to the email. */
+  async invite(user: User, what: string): Promise<{ setPasswordLink: string; emailed: 'sent' | 'not-configured' | 'failed' }> {
+    const setPasswordLink = await this.generateResetLink(user, INVITE_TOKEN_TTL_MS);
+    const emailed = await this.mail.send({
+      to: user.email,
+      subject: `Your Setjeka ${what}: set your password`,
+      paragraphs: [
+        `Dear ${user.fullName},`,
+        `Setjeka Group has given you access to ${what}. Set your password with the button below to sign in. The link works for 7 days; if it has expired, ask Setjeka to send it again.`,
+        `Your sign-in is this email address: ${user.email}.`,
+      ],
+      action: { label: 'Set your password', path: setPasswordLink },
+    });
+    return { setPasswordLink, emailed };
   }
 
   async resetPassword(token: string, newPassword: string): Promise<void> {

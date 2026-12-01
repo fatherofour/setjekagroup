@@ -1,5 +1,7 @@
 'use client';
 
+import { LessonsPanel } from '@/components/project/LessonsPanel';
+import { ConceptApprovalPanel } from '@/components/signoff/ConceptApprovalPanel';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -162,6 +164,8 @@ const WORKSPACE_TABS: TabItem[] = [
   { value: 'commercial', label: 'Finance' },
   { value: 'registers', label: 'Registers' },
   { value: 'reports', label: 'Reports' },
+  // Setjeka's lessons learned at every stage (29 Nov 2026, item 20).
+  { value: 'lessons', label: 'Lessons learned' },
   { value: 'team', label: 'Team' },
   { value: 'structure', label: 'Structure' },
 ];
@@ -570,6 +574,8 @@ export default function ProjectDetailPage() {
       </div>
       )}
 
+      {/* The client approves the concept before Design (29 Nov 2026, item 18). */}
+      {tab === 'overview' && !project.closureType && <ConceptApprovalPanel projectId={project.id} stage={project.stage} />}
       {tab === 'overview' && !project.closureType && <StageGatePanel currentStage={project.stage} projectId={project.id} onStageChanged={loadProject} />}
       {tab === 'overview' && <CloseoutPanel projectId={project.id} isClient={isClient} onChanged={loadProject} />}
       {tab === 'overview' && <ProjectOverviewDashboard projectId={project.id} />}
@@ -626,6 +632,7 @@ export default function ProjectDetailPage() {
       {tab === 'measure' && roleKnown && !isClient && <MeasurePanel projectId={project.id} />}
       {tab === 'punch' && roleKnown && !isClient && <PunchPanel projectId={project.id} />}
       {tab === 'bim' && roleKnown && !isClient && <BimHubPanel projectId={project.id} />}
+      {tab === 'lessons' && <LessonsPanel projectId={project.id} currentStage={project.stage} />}
       {tab === 'registers' && <RegistersPanel key={searchParams.get('register') ?? 'registers'} projectId={project.id} initial={searchParams.get('register') ?? undefined} />}
       {tab === 'photos' && <SitePhotosPanel projectId={project.id} />}
       {tab === 'commercial' && seesCommercial && <ProjectCommercial key={searchParams.get('ctab') ?? ''} projectId={project.id} currency={project.currency} contractForm={project.contractForm} isClient={isClient} internal={!isExternal || user?.role === 'ADMIN'} />}

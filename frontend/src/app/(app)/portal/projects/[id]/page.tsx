@@ -14,6 +14,8 @@ import { SitePhotosPanel } from '@/components/photos/SitePhotosPanel';
 import { DecisionDialog } from '@/components/signoff/DecisionDialog';
 import { ReportsPanel } from '@/components/reports/ReportsPanel';
 import { FeesPanel } from '@/components/commercial/FeesPanel';
+import { ConceptApprovalPanel } from '@/components/signoff/ConceptApprovalPanel';
+import { ClientRatingsPanel } from '@/components/portal/ClientRatingsPanel';
 import { InstructionsPanel } from '@/components/design/InstructionsPanel';
 import { dueLabel, dueTone, openSignedCopy } from '@/lib/signoff';
 import { formatDate } from '@/lib/dates';
@@ -578,6 +580,12 @@ export default function ClientProjectPage() {
       <Section id="requests" icon={<Mail size={18} />} title="Requests and letters" defaultOpen={false}>
         <InstructionsPanel projectId={id} />
       </Section>
+
+      {/* At the end, the client rates the firms (29 Nov 2026, item 21). */}
+      <ClientRatingsPanel projectId={id} />
+
+      {/* The concept design, for the client to approve (29 Nov 2026, item 18). */}
+      <ConceptApprovalPanel projectId={id} stage={data.project.stage} asClient />
 
       {/* Setjeka's invoices to the client and the statement (29 Nov 2026, item 6). */}
       <Section id="fees" icon={<Wallet size={18} />} title="Setjeka's invoices" defaultOpen={false}>

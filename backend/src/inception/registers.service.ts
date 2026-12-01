@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { followActivities } from '../common/linked-dates.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { DeliverablesService } from './deliverables.service.js';
@@ -60,6 +61,7 @@ export class RegistersService {
 
   async findAll(projectId: string, register: string) {
     const config = this.config(register);
+    if (register === 'consents') await followActivities(this.prisma, projectId);
     const rows = await this.delegate(config).findMany({ where: { projectId }, include: config.include, orderBy: config.orderBy });
     return rows.map((r) => this.decorate(register, r));
   }

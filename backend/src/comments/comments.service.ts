@@ -53,6 +53,7 @@ export class CommentsService {
       PROJECT_CONTRACT: () => this.prisma.projectContract.findFirst({ where: { id: entityId, projectId } }),
       VALUATION: () => this.prisma.valuation.findFirst({ where: { id: entityId, projectId } }),
       FEE_INVOICE: () => this.prisma.feeInvoice.findFirst({ where: { id: entityId, projectId } }),
+      LESSON_LEARNED: () => this.prisma.lessonLearned.findFirst({ where: { id: entityId, projectId } }),
       NCR: () => this.prisma.nonConformance.findFirst({ where: { id: entityId, projectId } }),
       DAYWORK: () => this.prisma.dayworkSheet.findFirst({ where: { id: entityId, projectId } }),
       TEST_RESULT: () => this.prisma.testResult.findFirst({ where: { id: entityId, projectId } }),

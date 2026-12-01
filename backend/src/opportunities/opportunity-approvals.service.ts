@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { followMilestones } from '../common/linked-dates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { markMilestone } from './milestones.js';
 import type { CreateApprovalDto } from './dto/create-approval.dto.js';
@@ -32,6 +33,7 @@ export class OpportunityApprovalsService {
   async findAll(opportunityId: string) {
     const found = await this.prisma.opportunity.count({ where: { id: opportunityId } });
     if (!found) throw new NotFoundException('Opportunity not found');
+    await followMilestones(this.prisma, opportunityId);
     return this.prisma.opportunityApproval.findMany({
       where: { opportunityId },
       include: APPROVAL_INCLUDE,
@@ -39,10 +41,17 @@ export class OpportunityApprovalsService {
     });
   }
 
+  /** A milestone must be the opportunity's own (item 17). */
+  private async assertMilestone(opportunityId: string, milestoneId: string | null | undefined) {
+    if (!milestoneId) return;
+    if (!(await this.prisma.developmentMilestone.count({ where: { id: milestoneId, opportunityId } }))) throw new BadRequestException('Milestone not found on this opportunity');
+  }
+
   async create(opportunityId: string, dto: CreateApprovalDto) {
     await this.assertOpportunityOpen(opportunityId);
     await this.assertSite(opportunityId, dto.siteId);
-    return this.prisma.opportunityApproval.create({
+    await this.assertMilestone(opportunityId, dto.milestoneId);
+    const created = await this.prisma.opportunityApproval.create({
       data: {
         opportunityId,
         approvalType: dto.approvalType,
@@ -52,10 +61,14 @@ export class OpportunityApprovalsService {
         reference: dto.reference,
         ownerId: dto.ownerId,
         dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
+        milestoneId: dto.milestoneId || undefined,
         evidenceNotes: dto.evidenceNotes,
       },
       include: APPROVAL_INCLUDE,
     });
+    if (!created.milestoneId) return created;
+    await followMilestones(this.prisma, opportunityId);
+    return this.prisma.opportunityApproval.findUniqueOrThrow({ where: { id: created.id }, include: APPROVAL_INCLUDE });
   }
 
   private async findOwned(opportunityId: string, id: string) {
@@ -68,7 +81,8 @@ export class OpportunityApprovalsService {
     await this.assertOpportunityOpen(opportunityId);
     await this.findOwned(opportunityId, id);
     await this.assertSite(opportunityId, dto.siteId);
-    const updated = await this.prisma.opportunityApproval.update({
+    await this.assertMilestone(opportunityId, dto.milestoneId);
+    let updated = await this.prisma.opportunityApproval.update({
       where: { id },
       data: {
         approvalType: dto.approvalType,
@@ -79,10 +93,15 @@ export class OpportunityApprovalsService {
         status: dto.status,
         ownerId: dto.ownerId === undefined ? undefined : dto.ownerId,
         dueDate: dto.dueDate === undefined ? undefined : dto.dueDate ? new Date(dto.dueDate) : null,
+        milestoneId: dto.milestoneId === undefined ? undefined : dto.milestoneId || null,
         evidenceNotes: dto.evidenceNotes,
       },
       include: APPROVAL_INCLUDE,
     });
+    if (updated.milestoneId) {
+      await followMilestones(this.prisma, opportunityId);
+      updated = await this.prisma.opportunityApproval.findUniqueOrThrow({ where: { id }, include: APPROVAL_INCLUDE });
+    }
     // Every land right granted -> the "land-use rights approved" milestone.
     const all = await this.prisma.opportunityApproval.findMany({ where: { opportunityId }, select: { status: true } });
     if (all.length && all.every((a) => a.status === 'APPROVED')) await markMilestone(this.prisma, { opportunityId }, 'LAND_RIGHTS');

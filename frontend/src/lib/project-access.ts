@@ -30,6 +30,7 @@ export function useProjectAccess(projectId: string | null) {
   // Until an outside party's role here is known, client-hidden screens wait.
   const roleKnown = !isExternal || Boolean(user?.clientId) || here;
   /** Whether a project screen (a workspace tab value) is offered. */
-  const canOpen = (tab: string) => (tab !== 'commercial' || seesCommercial) && (!CLIENT_HIDDEN.has(tab) || !isClient);
+  // Lessons learned are Setjeka's own record (29 Nov 2026, item 20).
+  const canOpen = (tab: string) => (tab !== 'commercial' || seesCommercial) && (!CLIENT_HIDDEN.has(tab) || !isClient) && (tab !== 'lessons' || !isExternal);
   return { isExternal, isClient, seesCommercial, roleKnown, canOpen };
 }

@@ -41,6 +41,8 @@ export function recordLink(entityType: CommentEntityType, ids: { projectId?: str
       return `${p}?tab=models`;
     case 'COST_PLAN':
       return ids.entityId ? `${p}?tab=commercial&ctab=bills&plan=${ids.entityId}` : `${p}?tab=commercial&ctab=bills`;
+    case 'LESSON_LEARNED':
+      return `${p}?tab=lessons`;
     case 'FEE_INVOICE':
       return `${p}?tab=commercial&ctab=fees`;
     case 'PROJECT_CONTRACT':

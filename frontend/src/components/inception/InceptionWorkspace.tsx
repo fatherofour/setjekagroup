@@ -62,6 +62,13 @@ export function InceptionWorkspace({ projectId, projectName, stage, currency, on
   const [section, setSection] = useState(external ? 'mine' : 'signoff');
   const [status, setStatus] = useState<Record<string, Deliverable['status'] | 'READY' | 'NOT_READY'>>({});
   const [version, setVersion] = useState(0);
+  // The programme, for consents needed by an activity's start (item 17).
+  const [activities, setActivities] = useState<{ value: string; label: string }[]>([]);
+  useEffect(() => {
+    authedFetch<{ id: string; name: string; startDate: string }[]>(`/projects/${projectId}/schedule/activities`)
+      .then((a) => setActivities((Array.isArray(a) ? a : []).map((x) => ({ value: x.id, label: `${x.name} (starts ${formatDate(x.startDate)})` }))))
+      .catch(() => setActivities([]));
+  }, [authedFetch, projectId]);
 
   const refreshStatus = useCallback(() => {
     authedFetch<Deliverable[]>(`/projects/${projectId}/inception/deliverables`)
@@ -163,6 +170,8 @@ export function InceptionWorkspace({ projectId, projectName, stage, currency, on
               { name: 'category', label: 'Category', kind: 'text', suggestions: ['Planning', 'Statutory', 'Environmental', 'Infrastructure', 'Legal'] },
               { name: 'responsibleId', label: 'Prepared by', kind: 'member' },
               { name: 'requiredByStage', label: 'Needed by stage', kind: 'select', options: STAGE_OPTIONS },
+              // Needed by the start of a programme activity, and follows it (item 17).
+              { name: 'scheduleActivityId', label: 'Needed by (programme activity)', kind: 'select', options: activities },
               { name: 'status', label: 'Status', kind: 'select', options: CONSENT_STATUS },
               { name: 'plannedSubmission', label: 'Planned submission', kind: 'date' },
               { name: 'submittedAt', label: 'Submitted', kind: 'date' },
@@ -177,6 +186,7 @@ export function InceptionWorkspace({ projectId, projectName, stage, currency, on
                   row.authority,
                   row.responsible && `Prepared by ${memberLabel(row.responsible as MemberRef)}`,
                   row.requiredByStage && `needed by ${STAGE_OPTIONS.find((s) => s.value === row.requiredByStage)?.label}`,
+                  date(row.neededBy) && `needed by ${date(row.neededBy)}${row.scheduleActivityId ? ` (start of "${activities.find((a) => a.value === row.scheduleActivityId)?.label.replace(/ \(starts.*$/, '') ?? 'an activity'}")` : ''}`,
                   date(row.plannedSubmission) && `planned ${date(row.plannedSubmission)}`,
                   date(row.approvedAt) && `approved ${date(row.approvedAt)}`,
                   row.reference && `ref ${row.reference}`,

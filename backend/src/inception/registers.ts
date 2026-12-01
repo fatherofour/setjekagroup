@@ -72,6 +72,9 @@ export const REGISTERS: Record<string, RegisterConfig> = {
       status: { type: 'enum', values: ['NOT_STARTED', 'IN_PREPARATION', 'SUBMITTED', 'RETURNED_WITH_COMMENTS', 'APPROVED', 'REJECTED', 'NOT_REQUIRED'] },
       reference: { type: 'string', max: 120 },
       notes: { type: 'string' },
+      // Needed by the start of a programme activity, and follows it (item 17).
+      scheduleActivityId: { type: 'string', max: 60 },
+      neededBy: { type: 'date' },
     },
     include: { responsible: MEMBER_SELECT },
     orderBy: { createdAt: 'asc' },
@@ -124,6 +127,11 @@ export const REGISTERS: Record<string, RegisterConfig> = {
       vacancyPct: { type: 'number', min: 0, max: 100 },
       capRatePct: { type: 'number', min: 0, max: 100 },
       targetProfitPct: { type: 'number', min: 0, max: 1000 },
+      // Refurbishment / revamp (item 19).
+      refurbishment: { type: 'bool' },
+      existingBuildingValue: { type: 'number', min: 0 },
+      stripOutCost: { type: 'number', min: 0 },
+      incomeLostDuringWorks: { type: 'number', min: 0 },
       assumptions: { type: 'string' },
     },
     include: { createdBy: { select: { fullName: true } } },

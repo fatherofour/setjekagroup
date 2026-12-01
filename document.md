@@ -4696,6 +4696,66 @@ Mövenpick). The operator needs its own, minimal view.
   drawing download, 10 refused routes, staff unaffected, phone and desktop
   screens).
 
+### 2.75 Invitations by email, and the link to copy (2026-12-01)
+
+Item 12 of the 29 Nov 2026 review (Andrew: "once you grant this client access, you can send them this link ... to their e-mail ... I need to still show you this so that I can copy and give ... on their WhatsApp").
+
+- **Granting portal access** (a client's or a contractor's), resending it, inviting someone to a project team, and Administration invitations now email the set-password link when an SMTP server is set up (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`). The link is always shown too, to copy and share. The screen says which: "Emailed to …", "Email isn't set up on the platform yet, so copy this link…", or "The email could not be sent…" (`emailed: sent | not-configured | failed` in the reply).
+- **An invitation's link now works for 7 days** (it was 1 hour), because people open them when they get round to it. A forgotten-password link still lasts 1 hour, and is now emailed too when SMTP is set up.
+- `AuthService.invite()`; `MailService.send()` now says what happened. The operator portal's grant (main's operator work) can call `AuthService.invite()` the same way; it was not changed here.
+- **No SMTP details yet** (confirm-with-setjeka.md 3.6), so on the server the emails are written to its log and the link is shared by hand.
+- **Checked (1 Dec, local, throwaway records):** `e2e/golive-12-invites.mjs`, **7 of 7** without SMTP (status "not-configured", link returned, resend, the client sets a password and signs in) and **8 of 8** with the backend pointed at a local SMTP sink (`e2e/golive-smtp-sink.mjs`): the email reached the mail server with the link.
+
+### 2.76 The client approves the concept design (2026-12-01)
+
+Item 18 of the 29 Nov 2026 review (Andrew: "sometimes you have to have the client to approve a concept before you can go ahead and then start doing the design").
+
+- **Overview › Concept design approval** (at Inception or Concept): Setjeka describes the concept and picks the concept drawings from the project's documents (they are shared with the client), and sends it. The client is notified and emailed.
+- **The client decides and signs** on its portal page ("Concept design approval", `#concept`): Approved, Approved with comments, Rejected or Rejected with comments, signed like the investment decision (typed name and signature). The signed certificate is filed under Documents › Sign-offs and certificates › Concept design. Setjeka's team is told.
+- **Before design proceeds:** a request to move from Concept to Design is refused until the latest concept approval is the client's approval. After a rejection Setjeka sends a revised concept.
+- **Locked once decided** (item 8); Setjeka can reopen it while the project is still at Concept. Setjeka can withdraw one still with the client.
+- `ConceptApproval` and `ApprovalSubject.CONCEPT_APPROVAL` (migration `20261201150000_concept_approval`), `backend/src/concept-approvals`, `components/signoff/ConceptApprovalPanel.tsx`.
+- The go-live checks for items 8 and 15 now move a project from Design to Documentation, since Concept to Design waits on this.
+- **Checked (1 Dec, local, throwaway records): 15 of 15** (`e2e/golive-18-concept.mjs`): Concept to Design refused without it; only Setjeka sends it and only the client signs it; "with comments" needs comments; a rejection is signed and locked and still holds up Design; a revised concept approved with comments, its signed record kept and opened by the client; Setjeka reopens it and the client signs again; then the move to Design goes to the client.
+
+### 2.77 Refurbishment / revamp, beside develop to sell and develop to let (2026-12-01)
+
+Item 19 of the 29 Nov 2026 review (Andrew: "there are other development options that I need to add here, like a revamp project, something that we are just redoing something that is already there or adding something to what is already there").
+
+- **Business cases** (Stage 0) and **desktop viability** (Stage 1) offer a third development option, **Refurbishment / revamp**, with "After the works: sell / let".
+- **Its fields:** the existing building's value as it stands (the starting value, in place of land), any extra land bought, the area refurbished or added and its rate per m², strip-out and demolition, and the income lost while the works run. Fees and contingency are on the works, as for a new build; the sale or letting after the works is valued as before.
+- **Its results** add the value the works add (value after the works less the building as it stands) and the works' total spend; the residual reads "Most the existing building can be worth" (what it could be bought or held at while still meeting the target).
+- `ViabilityScenario.refurbishment`, `existingBuildingValue`, `stripOutCost`, `incomeLostDuringWorks` (migration `20261201160000_refurbishment_option`); `inception/viability.ts`.
+- **Checked (1 Dec, local, throwaway records): 7 of 7** (`e2e/golive-19-refurb.mjs`): a revamp with a 40m building, 30m works, 10% fees and contingency, 1.5m strip-out and 2m lost income costs 79.5m all in and adds 40m of value; a new build on the same figures ignores the refurbishment fields; a revamp can be let afterwards (net income ÷ cap rate).
+
+### 2.78 Needed-by dates follow the programme (2026-12-01)
+
+Setjeka, 29 Nov 2026 review (item 17): "I think that needed by date, those dates and everything, they can link back to the program."
+
+- **Stage 0 land rights** (0.5): each can follow one of the opportunity's programme milestones ("Or follows the programme" when adding, and a picker on each row). Its needed-by date is then the milestone's target date, and moves when the milestone moves. Unlinking keeps its own date. A milestone from another opportunity is refused.
+- **Project consents** (Inception › Consents & approvals, where Stage 0's land rights carry over): each can be needed by a programme activity, and its needed-by date is then that activity's start, moving with it.
+- The dates are brought up to date whenever the list is read (the app has no scheduler), so a reminder about a needed-by date reflects the programme as of the last time its list was opened. A link to a milestone or activity that was deleted is dropped.
+- `OpportunityApproval.milestoneId`, `ConsentApproval.scheduleActivityId` and `neededBy` (migration `20261201170000_needed_by_follows_programme`); `common/linked-dates.ts`.
+- **Checked (1 Dec, local, throwaway records): 11 of 11** (`e2e/golive-17-needed-by.mjs`): a land right linked to a milestone takes its date and follows it when it moves; another opportunity's milestone is refused; unlinked keeps its own date; a consent linked to an activity is needed by its start and follows it when it moves.
+
+### 2.79 Lessons learned at every stage, and the report (2026-12-01)
+
+Setjeka, 29 Nov 2026 review (item 20): "at the end of each project, we also have something called lessons learned ... just to see how we could have done the project better ... I almost want to add a lessons learned tab at every stage."
+
+- **Project › Lessons learned** (`?tab=lessons`; in the menu under Reports & registers, a link added, none moved): a lesson has its stage (the project's current stage by default), a title, what happened, its impact, what to do next time, an optional category, and who recorded it and when. Filter by stage; edit; delete; notes & actions on each lesson.
+- **The lessons learned report**, stage by stage, as a PDF on the letterhead (`GET /projects/:id/lessons/report.pdf`), for the end of the project or at any time.
+- **Setjeka's own record:** outside parties (the client, consultants, contractors) get 403 and don't see the tab. Edits are audited with before and after (and can be reversed, 2.72); deletions are audited with what was deleted.
+- `LessonLearned` (migration `20261201180000_lessons_learned`), `backend/src/lessons`, `components/project/LessonsPanel.tsx`.
+
+### 2.80 The client rates the firms first; Setjeka rates on top (2026-12-01)
+
+Item 21 of the 29 Nov 2026 review (Andrew: "the rating comes from the client first. And then you add your own rating on top of the client's rating"; Setjeka: "at the end of the project, to say that they've done well").
+
+- **The client rates on its portal** at Close-out or once the project is completed: each firm appointed on the project, 1 to 5 stars with a comment ("Rate the firms on this project", `GET/POST /client-portal/projects/:id/ratings`). A rating can't be changed once given. Setjeka's team on the project is told, with a pointer to add its own.
+- **Setjeka rates on top** (Contractors › the firm › Ratings, as before), but only after the client has rated that appointment, on projects with a client login. Setjeka can no longer enter, change or remove a client's own rating. On a project with no client login Setjeka still records the client's feedback for them, as before.
+- **Both are kept**, and the track record used to rank firms for RFQs counts both (as before), now with the clients' and Setjeka's averages shown apart (`rating.clientAverage`, `rating.setjekaAverage`).
+- `backend/src/organisation-ratings/client-ratings.*`, `components/portal/ClientRatingsPanel.tsx`. No migration: `OrganisationRating.raterType` already told them apart.
+
 ## 3. Frontend (Next.js)
 
 ### 3.1 App shell

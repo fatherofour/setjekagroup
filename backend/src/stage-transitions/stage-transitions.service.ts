@@ -82,6 +82,12 @@ export class StageTransitionsService {
     const pending = await this.prisma.stageTransition.findFirst({ where: { projectId, status: 'PENDING' } });
     if (pending) throw new BadRequestException('A stage transition is already pending for this project');
     await this.assertStageDocumentsApproved(projectId, project.stage);
+    // The concept design is the client's to approve before design proceeds
+    // (29 Nov 2026 review, item 18).
+    if (project.stage === 'CONCEPT') {
+      const latest = await this.prisma.conceptApproval.findFirst({ where: { projectId }, orderBy: { createdAt: 'desc' } });
+      if (latest?.status !== 'APPROVED') throw new BadRequestException('The client must approve the concept design first (Overview › Concept design approval)');
+    }
     // Items within a stage are ticked, and the stage is signed off once, at
     // the end (29 Nov 2026 review, item 15). The items Setjeka marks required
     // must be ticked before the move is put to the client.

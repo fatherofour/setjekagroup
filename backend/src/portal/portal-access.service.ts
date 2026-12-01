@@ -9,9 +9,9 @@ export type PortalKind = 'client' | 'contractor';
 const PORTAL_USER_SELECT = { id: true, email: true, fullName: true, status: true, createdAt: true } as const;
 
 /** Client portal and vendor portal logins are ordinary EXTERNAL accounts
- * tied to one organisation via User.clientId / User.contractorId. No email
- * provider is connected, so (like the Administration invite flow) granting
- * access returns a set-password link for the user to share manually. */
+ * tied to one organisation via User.clientId / User.contractorId. Granting
+ * access emails the set-password link when an SMTP server is set up, and
+ * always returns it to share by hand too (29 Nov 2026 review, item 12). */
 @Injectable()
 export class PortalAccessService {
   constructor(
@@ -63,10 +63,11 @@ export class PortalAccessService {
     }
 
     const user = await this.prisma.user.update({ where: { id: userId }, data: { [this.orgField(kind)]: orgId } });
-    const setPasswordLink = await this.authService.generateResetLink(user);
+    const { setPasswordLink, emailed } = await this.authService.invite(user, kind === 'client' ? 'client portal' : 'vendor portal');
     return {
       user: { id: user.id, email: user.email, fullName: user.fullName, status: user.status, createdAt: user.createdAt },
       setPasswordLink,
+      emailed,
     };
   }
 
@@ -78,7 +79,7 @@ export class PortalAccessService {
 
   async resendInvite(kind: PortalKind, orgId: string, userId: string) {
     const user = await this.findPortalUser(kind, orgId, userId);
-    return { setPasswordLink: await this.authService.generateResetLink(user) };
+    return this.authService.invite(user, kind === 'client' ? 'client portal' : 'vendor portal');
   }
 
   /** Unlinks the login from this organisation's portal. The account itself

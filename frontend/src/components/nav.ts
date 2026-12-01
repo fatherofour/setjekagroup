@@ -276,7 +276,7 @@ export const PROJECT_NAV: NavGroup[] = [
   {
     label: 'Reports & registers',
     icon: Presentation,
-    children: [p('Reports', Presentation, '?tab=reports'), p('Registers', ClipboardList, '?tab=registers')],
+    children: [p('Reports', Presentation, '?tab=reports'), p('Registers', ClipboardList, '?tab=registers'), p('Lessons learned', Lightbulb, '?tab=lessons')],
   },
 ];
 

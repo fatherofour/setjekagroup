@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Copy, KeyRound, RefreshCw, UserMinus } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
+import { inviteEmailedText, type Emailed } from '@/components/common/InviteEmailed';
 import { ApiError } from '@/lib/api-client';
 import { cardClass, inputClass, primaryButton } from '@/lib/stage0';
 
@@ -22,9 +23,9 @@ interface Props {
   defaultEmail?: string | null;
 }
 
-/** Grants an external login tied to this client or vendor. There's no email
- * provider connected, so the set-password link is shown here to copy and
- * send - same as the Administration invite flow. */
+/** Grants an external login tied to this client or vendor. The set-password
+ * link is emailed when an SMTP server is set up, and is always shown here to
+ * copy and send by hand too (29 Nov 2026 review, item 12). */
 export function PortalAccessPanel({ basePath, title, description, defaultName, defaultEmail }: Props) {
   const { authedFetch } = useAuth();
   const [users, setUsers] = useState<PortalUser[] | null>(null);
@@ -32,7 +33,7 @@ export function PortalAccessPanel({ basePath, title, description, defaultName, d
   const [fullName, setFullName] = useState(defaultName ?? '');
   const [email, setEmail] = useState(defaultEmail ?? '');
   const [saving, setSaving] = useState(false);
-  const [link, setLink] = useState<{ email: string; url: string } | null>(null);
+  const [link, setLink] = useState<{ email: string; url: string; emailed?: Emailed } | null>(null);
   const [copied, setCopied] = useState(false);
 
   const load = () => {
@@ -51,11 +52,11 @@ export function PortalAccessPanel({ basePath, title, description, defaultName, d
     setSaving(true);
     setError(null);
     try {
-      const res = await authedFetch<{ user: PortalUser; setPasswordLink: string }>(`${basePath}/portal-users`, {
+      const res = await authedFetch<{ user: PortalUser; setPasswordLink: string; emailed?: Emailed }>(`${basePath}/portal-users`, {
         method: 'POST',
         body: { email: email.trim(), fullName: fullName.trim() },
       });
-      setLink({ email: res.user.email, url: res.setPasswordLink });
+      setLink({ email: res.user.email, url: res.setPasswordLink, emailed: res.emailed });
       setCopied(false);
       setFullName('');
       setEmail('');
@@ -70,8 +71,8 @@ export function PortalAccessPanel({ basePath, title, description, defaultName, d
   async function resend(u: PortalUser) {
     setError(null);
     try {
-      const res = await authedFetch<{ setPasswordLink: string }>(`${basePath}/portal-users/${u.id}/resend-invite`, { method: 'POST' });
-      setLink({ email: u.email, url: res.setPasswordLink });
+      const res = await authedFetch<{ setPasswordLink: string; emailed?: Emailed }>(`${basePath}/portal-users/${u.id}/resend-invite`, { method: 'POST' });
+      setLink({ email: u.email, url: res.setPasswordLink, emailed: res.emailed });
       setCopied(false);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to create a new link.');
@@ -112,7 +113,7 @@ export function PortalAccessPanel({ basePath, title, description, defaultName, d
       {link && (
         <div className="mt-3 rounded-md border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950/40">
           <p className="text-xs font-medium text-emerald-900 dark:text-emerald-200">
-            Send this set-password link to {link.email}. It expires in 1 hour.
+            {inviteEmailedText(link.emailed, link.email)}
           </p>
           <div className="mt-2 flex gap-2">
             <input readOnly value={link.url} className={`${inputClass} font-mono text-xs`} onFocus={(e) => e.currentTarget.select()} />

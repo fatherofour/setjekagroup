@@ -44,7 +44,8 @@ type CommentEntityType =
   | 'WORK_PERMIT'
   | 'SITE_DIARY'
   | 'PLANT_ITEM'
-  | 'FEE_INVOICE';
+  | 'FEE_INVOICE'
+  | 'LESSON_LEARNED';
 
 type Priority = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 

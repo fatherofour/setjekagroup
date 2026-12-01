@@ -304,6 +304,8 @@ enum OrganisationAppointmentStatus {
 }
 
 model User {
+  conceptRequests ConceptApproval[] @relation("ConceptRequestedBy")
+  conceptDecisions ConceptApproval[] @relation("ConceptDecidedBy")
   id                  String          @id @default(uuid())
   email               String          @unique
   passwordHash        String
@@ -658,11 +660,10 @@ model PaymentRecord {
   @@index([appointmentId])
 }
 
-// Only two rater types exist today. CLIENT ratings are recorded by
-// Setjeka staff on the client's behalf (phone/email feedback) — there is
-// no client-facing portal/auth in this app yet for clients to submit their
-// own rating directly (see MEMORY.md); this is deliberately NOT an
-// unauthenticated public endpoint until that exists.
+// Only two rater types exist. Since 1 Dec 2026 (item 21) the client rates
+// each firm in its own portal at the end of the project, and Setjeka adds
+// its INTERNAL rating after. On a project with no client login Setjeka
+// still records the client's feedback on its behalf.
 enum RaterType {
   INTERNAL
   CLIENT
@@ -1179,6 +1180,8 @@ enum CommentEntityType {
   PLANT_ITEM
   // Setjeka's fee invoices (29 Nov 2026 review, item 6).
   FEE_INVOICE
+  // Lessons learned (item 20).
+  LESSON_LEARNED
 }
 
 model Comment {
@@ -2449,6 +2452,9 @@ model OpportunityApproval {
   ownerId          String?
   owner            User?                     @relation(fields: [ownerId], references: [id])
   dueDate          DateTime?
+  // The Stage 0 programme milestone this is needed by; dueDate then
+  // follows the milestone's target date (29 Nov 2026 review, item 17).
+  milestoneId      String?
   // Evidence files are OpportunityDocuments linked to this approval;
   // this stays for a short note alongside them.
   evidenceNotes    String?
@@ -2600,6 +2606,13 @@ model ViabilityScenario {
   vacancyPct             Float                @default(5)
   capRatePct             Float                @default(9)
   targetProfitPct        Float                @default(20)
+  // Refurbishment / revamp: redo or add to an existing building (29 Nov
+  // 2026 review, item 19), beside develop to sell and develop to let.
+  // revenueMode then says what happens after the works (sell or let).
+  refurbishment          Boolean              @default(false)
+  existingBuildingValue  Float                @default(0)
+  stripOutCost           Float                @default(0)
+  incomeLostDuringWorks  Float                @default(0)
   assumptions            String?
   createdById            String
   createdBy              User                 @relation(fields: [createdById], references: [id])
@@ -2677,6 +2690,9 @@ model ConsentApproval {
   notes              String?
   sourceApprovalId   String?
   sourceApproval     OpportunityApproval? @relation(fields: [sourceApprovalId], references: [id], onDelete: SetNull)
+  // Needed by the start of a programme activity, and follows it (item 17).
+  scheduleActivityId String?
+  neededBy           DateTime?
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
   expectedDecisionAt DateTime?
@@ -3529,6 +3545,8 @@ enum ApprovalSubject {
   PROJECT_COMPLETION
   // The client's investment decision on an opportunity (28 Nov 2026).
   INVESTMENT_DECISION
+  // The client's approval of the concept design (1 Dec 2026, item 18).
+  CONCEPT_APPROVAL
 }
 
 enum DocumentApprovalStatus {
@@ -5755,5 +5773,53 @@ model PhotoDispute {
 enum PhotoDisputeStatus {
   OPEN
   RESOLVED
+}
+
+// The client's approval of the concept design (item 18), signed like the
+// investment decision, before the project goes from Concept to Design.
+model ConceptApproval {
+  id               String                @id @default(uuid())
+  projectId        String
+  summary          String
+  requestComment   String?
+  documentIds      String[]              @default([])
+  status           ConceptApprovalStatus @default(PENDING)
+  outcome          ApprovalOutcome?
+  requestedById    String
+  requestedBy      User                  @relation("ConceptRequestedBy", fields: [requestedById], references: [id])
+  decidedById      String?
+  decidedBy        User?                 @relation("ConceptDecidedBy", fields: [decidedById], references: [id])
+  decidedAt        DateTime?
+  decisionComment  String?
+  approvalRecordId String?
+  createdAt        DateTime              @default(now())
+
+  @@index([projectId])
+}
+
+enum ConceptApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+// A lesson learned on a project, at any stage (item 20): what happened, its
+// impact, what to do next time, and who recorded it. Setjeka's own record.
+model LessonLearned {
+  id             String       @id @default(uuid())
+  projectId      String
+  stage          ProjectStage
+  title          String
+  whatHappened   String
+  impact         String?
+  nextTime       String
+  category       String?
+  recordedById   String
+  recordedByName String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([projectId])
 }
 

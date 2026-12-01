@@ -9,6 +9,9 @@ export const NEUTRAL_RATING = 3;
 export interface RatingSummary {
   average: number | null;
   count: number;
+  /** The clients' and Setjeka's own star ratings, apart (item 21). */
+  clientAverage?: number | null;
+  setjekaAverage?: number | null;
 }
 
 /** Track record across every past appointment: each quick 1-5 star rating
@@ -20,7 +23,7 @@ export async function ratingSummaries(prisma: PrismaService, contractorIds: stri
   if (ids.length === 0) return result;
 
   const [ratings, scorecards] = await Promise.all([
-    prisma.organisationRating.findMany({ where: { contractorId: { in: ids } }, select: { contractorId: true, stars: true } }),
+    prisma.organisationRating.findMany({ where: { contractorId: { in: ids } }, select: { contractorId: true, stars: true, raterType: true } }),
     prisma.vendorScorecard.findMany({
       where: { appointment: { contractorId: { in: ids } } },
       select: {
@@ -40,8 +43,16 @@ export async function ratingSummaries(prisma: PrismaService, contractorIds: stri
     const avg = (s.costScore + s.qualityScore + s.deliveryScore + s.safetyScore + s.documentationScore) / 5;
     values.get(s.appointment.contractorId)?.push(avg);
   }
+  const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
   for (const [id, list] of values) {
-    if (list.length > 0) result.set(id, { average: list.reduce((a, b) => a + b, 0) / list.length, count: list.length });
+    const mine = ratings.filter((r) => r.contractorId === id);
+    if (list.length > 0)
+      result.set(id, {
+        average: list.reduce((a, b) => a + b, 0) / list.length,
+        count: list.length,
+        clientAverage: avg(mine.filter((r) => r.raterType === 'CLIENT').map((r) => r.stars)),
+        setjekaAverage: avg(mine.filter((r) => r.raterType === 'INTERNAL').map((r) => r.stars)),
+      });
   }
   return result;
 }
