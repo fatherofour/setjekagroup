@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Trash2, UserPlus, Copy, Check } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
+import { inviteEmailedText, type Emailed } from '@/components/common/InviteEmailed';
 import { ApiError } from '@/lib/api-client';
 import { PROJECT_MEMBER_ROLES, projectMemberRoleLabel, type ProjectMemberRole } from '@/lib/projectMemberRoles';
 import { pmTitleForContractForm, type ContractForm } from '@/lib/projectMeta';
@@ -45,6 +46,7 @@ export function ProjectMembersPanel({ projectId, contractForm = null }: { projec
   const [inviteAsUser, setInviteAsUser] = useState(false);
   const [saving, setSaving] = useState(false);
   const [inviteLink, setInviteLink] = useState<string | null>(null);
+  const [emailed, setEmailed] = useState<Emailed>(undefined);
   const [copied, setCopied] = useState(false);
 
   const load = async () => {
@@ -79,7 +81,7 @@ export function ProjectMembersPanel({ projectId, contractForm = null }: { projec
     setError(null);
     setInviteLink(null);
     try {
-      const result = await authedFetch<{ setPasswordLink?: string }>(`/projects/${projectId}/members`, {
+      const result = await authedFetch<{ setPasswordLink?: string; emailed?: Emailed }>(`/projects/${projectId}/members`, {
         method: 'POST',
         body: usingContractor
           ? { role, contractorId, externalName: name.trim() || undefined, externalEmail: email.trim() || undefined }
@@ -91,7 +93,10 @@ export function ProjectMembersPanel({ projectId, contractForm = null }: { projec
               inviteAsUser: inviteAsUser && !!email.trim() ? true : undefined,
             },
       });
-      if (result.setPasswordLink) setInviteLink(result.setPasswordLink);
+      if (result.setPasswordLink) {
+        setInviteLink(result.setPasswordLink);
+        setEmailed(result.emailed);
+      }
       setName('');
       setCompany('');
       setEmail('');
@@ -137,6 +142,7 @@ export function ProjectMembersPanel({ projectId, contractForm = null }: { projec
         </p>
       )}
 
+      {inviteLink && <p className="mb-1 text-xs text-slate-600 dark:text-slate-300">{inviteEmailedText(emailed)}</p>}
       {inviteLink && (
         <div className="mb-3 flex items-center gap-2 rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
           <span className="min-w-0 flex-1 truncate">Set-password link: {inviteLink}</span>

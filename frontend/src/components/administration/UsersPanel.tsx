@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { UserPlus, Copy, Check, Ban, RotateCcw, Link as LinkIcon } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
+import { inviteEmailedText, type Emailed } from '@/components/common/InviteEmailed';
 import { ApiError } from '@/lib/api-client';
 import { Select } from '@/components/ui/Select';
 
@@ -42,6 +43,7 @@ export function UsersPanel() {
   const [role, setRole] = useState('MEMBER');
   const [saving, setSaving] = useState(false);
   const [inviteLink, setInviteLink] = useState<string | null>(null);
+  const [emailed, setEmailed] = useState<Emailed>(undefined);
   const [copied, setCopied] = useState(false);
 
   const load = async () => {
@@ -64,11 +66,12 @@ export function UsersPanel() {
     setError(null);
     setInviteLink(null);
     try {
-      const result = await authedFetch<{ setPasswordLink: string }>('/users/invite', {
+      const result = await authedFetch<{ setPasswordLink: string; emailed?: Emailed }>('/users/invite', {
         method: 'POST',
         body: { email: email.trim(), fullName: fullName.trim(), accountType, role },
       });
       setInviteLink(result.setPasswordLink);
+      setEmailed(result.emailed);
       setEmail('');
       setFullName('');
       setAccountType('INTERNAL');
@@ -103,8 +106,9 @@ export function UsersPanel() {
   async function resendInvite(id: string) {
     setError(null);
     try {
-      const result = await authedFetch<{ setPasswordLink: string }>(`/users/${id}/resend-invite`, { method: 'POST' });
+      const result = await authedFetch<{ setPasswordLink: string; emailed?: Emailed }>(`/users/${id}/resend-invite`, { method: 'POST' });
       setInviteLink(result.setPasswordLink);
+      setEmailed(result.emailed);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to generate a new link.');
     }
@@ -131,6 +135,7 @@ export function UsersPanel() {
         </p>
       )}
 
+      {inviteLink && <p className="mb-1 text-xs text-slate-600 dark:text-slate-300">{inviteEmailedText(emailed)}</p>}
       {inviteLink && (
         <div className="mb-3 flex items-center gap-2 rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
           <LinkIcon size={13} className="shrink-0" />

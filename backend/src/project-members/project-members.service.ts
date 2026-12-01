@@ -54,6 +54,7 @@ export class ProjectMembersService {
 
     let userId = dto.userId;
     let setPasswordLink: string | undefined;
+    let emailed: string | undefined;
     if (dto.inviteAsUser) {
       if (!dto.externalEmail) throw new BadRequestException('externalEmail is required to invite a user');
       const existing = await this.usersService.findByEmail(dto.externalEmail);
@@ -65,7 +66,7 @@ export class ProjectMembersService {
           accountType: 'EXTERNAL',
         }));
       userId = user.id;
-      setPasswordLink = await this.authService.generateResetLink(user);
+      ({ setPasswordLink, emailed } = await this.authService.invite(user, 'project on the Setjeka platform'));
     }
 
     const member = await this.prisma.projectMember.create({
@@ -81,7 +82,7 @@ export class ProjectMembersService {
       },
       include: MEMBER_INCLUDE,
     });
-    return setPasswordLink ? { ...member, setPasswordLink } : member;
+    return setPasswordLink ? { ...member, setPasswordLink, emailed } : member;
   }
 
   private async findOwnedMember(projectId: string, ownerId: string, memberId: string) {

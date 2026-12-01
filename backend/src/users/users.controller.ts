@@ -41,16 +41,15 @@ export class UsersController {
     const existing = await this.usersService.findByEmail(dto.email);
     if (existing) throw new ForbiddenException('A user with that email already exists');
     const user = await this.usersService.invite(dto);
-    const setPasswordLink = await this.authService.generateResetLink(user);
-    return { user: toSummary(user), setPasswordLink };
+    const { setPasswordLink, emailed } = await this.authService.invite(user, 'account on the Setjeka platform');
+    return { user: toSummary(user), setPasswordLink, emailed };
   }
 
   @Post(':id/resend-invite')
   async resendInvite(@Param('id') id: string) {
     const user = await this.usersService.findById(id);
     if (!user) throw new ForbiddenException('User not found');
-    const setPasswordLink = await this.authService.generateResetLink(user);
-    return { setPasswordLink };
+    return this.authService.invite(user, 'account on the Setjeka platform');
   }
 
   @Patch(':id')

@@ -41,14 +41,20 @@ export class MailService {
     return `${(process.env.FRONTEND_ORIGIN || 'http://localhost:3000').replace(/\/$/, '')}${path}`;
   }
 
+  /** Whether an SMTP server is configured (SMTP_HOST). */
+  get configured() {
+    return Boolean(this.transport);
+  }
+
   /** Never throws: a failed email is logged and the action it reports on
-   * still stands (the in-app alert has been raised). */
-  async send(m: MailMessage): Promise<void> {
-    const url = m.action ? MailService.appUrl(m.action.path) : null;
+   * still stands (the in-app alert has been raised). Says what happened, so
+   * a screen can tell the sender (the portal invites, 1 Dec 2026). */
+  async send(m: MailMessage): Promise<'sent' | 'not-configured' | 'failed'> {
+    const url = m.action ? (/^https?:\/\//.test(m.action.path) ? m.action.path : MailService.appUrl(m.action.path)) : null;
     const text = [...m.paragraphs, ...(url ? [`${m.action!.label}: ${url}`] : []), '', 'Setjeka Group'].join('\n\n');
     if (!this.transport) {
       this.logger.log(`Email (no SMTP server configured) to ${m.to}: ${m.subject}${url ? ` - ${url}` : ''}`);
-      return;
+      return 'not-configured';
     }
     const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2a24;max-width:560px">
 <div style="background:#0e3d2c;color:#fff;padding:14px 18px;font-weight:bold;letter-spacing:.5px">SETJEKA GROUP</div>
@@ -57,8 +63,10 @@ ${url ? `<p style="margin:20px 0"><a href="${escape(url)}" style="background:#0e
 <p style="margin:18px 0 0;color:#6b766f;font-size:12px">This is an automatic message from the Setjeka platform.</p></div></div>`;
     try {
       await this.transport.sendMail({ from: this.from, to: m.to, subject: m.subject, text, html });
+      return 'sent';
     } catch (e) {
       this.logger.warn(`Email to ${m.to} failed: ${(e as Error).message}`);
+      return 'failed';
     }
   }
 }
