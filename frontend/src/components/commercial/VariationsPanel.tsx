@@ -11,6 +11,7 @@ import { costCodeLabel, formatRate, type CostCode } from '@/lib/commercial';
 import { CommentThread } from '@/components/project/CommentThread';
 import { contractTerms, type ContractTerms } from '@/lib/projectMeta';
 import { DecisionDialog } from '@/components/signoff/DecisionDialog';
+import { ReopenDecision } from '@/components/signoff/ReopenDecision';
 import { SignedCopies } from '@/components/signoff/SignedCopies';
 import { OUTCOME_LABEL, defaultDueDate, dueLabel, dueTone, todayInput, type ApprovalOutcome } from '@/lib/signoff';
 import { formatDateTime } from '@/lib/dates';
@@ -260,6 +261,7 @@ export function VariationsPanel({ projectId, currency, isClient, onChanged, inte
                     </p>
                   )}
                   {(v.status === 'APPROVED' || v.status === 'REJECTED') && <SignedCopies projectId={projectId} subjectId={v.id} refresh={signed} />}
+                  <ReopenDecision subject="VARIATION" subjectId={v.id} decided={v.status === 'APPROVED' || v.status === 'REJECTED'} onReopened={() => void load()} />
 
                   {!isClient && v.status === 'DRAFT' && (
                     <div className="flex flex-wrap items-end gap-2">

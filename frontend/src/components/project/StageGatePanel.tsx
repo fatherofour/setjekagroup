@@ -7,6 +7,7 @@ import { ApiError } from '@/lib/api-client';
 import { PROJECT_STAGES, projectStageInfo, type ProjectStage } from '@/lib/projectStages';
 import { OUTCOME_LABEL, defaultDueDate, dueLabel, dueTone, todayInput, type ApprovalOutcome } from '@/lib/signoff';
 import { DecisionDialog } from '@/components/signoff/DecisionDialog';
+import { ReopenDecision } from '@/components/signoff/ReopenDecision';
 import { SignedCopies } from '@/components/signoff/SignedCopies';
 import { formatDate } from '@/lib/dates';
 import { DateInput } from '@/components/ui/DateInput';
@@ -249,6 +250,7 @@ export function StageGatePanel({ currentStage, projectId, onStageChanged }: { cu
                   {t.decisionComment && <p className="mt-0.5 text-slate-500 dark:text-slate-400">{t.decisionComment}</p>}
                   <div className="mt-1">
                     <SignedCopies projectId={projectId} subjectId={t.id} compact />
+                    <ReopenDecision subject="STAGE_TRANSITION" subjectId={t.id} decided={(t.status === 'APPROVED' || t.status === 'REJECTED' || t.status === 'ADVANCED_BY_SETJEKA') && Boolean(t.decidedAt)} onReopened={() => load()} />
                   </div>
                 </li>
               ))}

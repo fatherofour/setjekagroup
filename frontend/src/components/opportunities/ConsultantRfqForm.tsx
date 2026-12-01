@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import { VendorStandingBadge } from '@/components/organisation/VendorStandingBadge';
 import { KeyRound, Send } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { ApiError } from '@/lib/api-client';
@@ -142,7 +143,7 @@ export function ConsultantRfqForm({ basePath, contextName, defaultPriceWeight = 
           {consultants === null ? (
             <p className="text-sm text-slate-400">Loading…</p>
           ) : consultants.length === 0 ? (
-            <p className="text-sm text-slate-500">No eligible firms registered for this discipline.</p>
+            <p className="text-sm text-slate-500">No firms registered for this discipline.</p>
           ) : (
             <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
               {consultants.map((c) => (
@@ -155,6 +156,7 @@ export function ConsultantRfqForm({ basePath, contextName, defaultPriceWeight = 
                         {[c.city, c.prequalificationStatus === 'PREQUALIFIED' ? 'Prequalified' : null].filter(Boolean).join(' · ') || ' '}
                       </p>
                     </div>
+                    <VendorStandingBadge status={c.registrationStatus} compliance={c.compliance} />
                     <span className={`shrink-0 text-xs ${c.rating.average === null ? 'text-slate-400' : 'font-medium text-amber-600 dark:text-amber-400'}`}>
                       {ratingText(c.rating)}
                     </span>

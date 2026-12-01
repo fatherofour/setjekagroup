@@ -121,6 +121,9 @@ export class RecordAccessService {
     if (area && !(await this.permissions.can(user.role, user.accountType, userId, projectId, area, 'VIEW', entityId))) return false;
     if (TEAM_ONLY.includes(entityType) && roles.every((r) => r === 'CLIENT')) return false;
 
+    // Setjeka's fee invoices: Setjeka and the project's client only (item 6).
+    if (entityType === 'FEE_INVOICE') return roles.includes('CLIENT');
+
     // A letter or instruction: its author, its recipients and Setjeka.
     if (entityType === 'COMMUNICATION') {
       return Boolean(await this.prisma.projectCommunication.findFirst({ where: { id: entityId, projectId, OR: [{ authorId: userId }, { recipients: { some: { userId } } }] } }));

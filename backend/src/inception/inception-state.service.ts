@@ -14,7 +14,7 @@ export interface ResponsibilityStatus {
   done: boolean;
   source: 'auto' | 'manual' | null;
   evidence: string | null;
-  manualCheck: { doneBy: string; doneAt: Date; note: string | null } | null;
+  manualCheck: { doneBy: string; doneAt: Date; note: string | null; onBehalfOf?: string | null } | null;
 }
 
 const present = (s: string | null | undefined) => Boolean(s && s.trim());
@@ -151,7 +151,7 @@ export class InceptionStateService {
       done: Boolean(auto) || Boolean(manual),
       source: auto ? 'auto' : manual ? 'manual' : null,
       evidence: auto,
-      manualCheck: manual ? { doneBy: manual.doneBy.fullName, doneAt: manual.doneAt, note: manual.note } : null,
+      manualCheck: manual ? { doneBy: manual.doneBy.fullName, doneAt: manual.doneAt, note: manual.note, onBehalfOf: manual.onBehalfOf } : null,
     };
   }
 

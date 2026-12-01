@@ -1,4 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { onBehalfOf } from '../common/on-behalf.js';
+import { isRequired, loadChecklistFlags } from '../common/checklist-flags.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ScheduleService } from '../schedule/schedule.service.js';
 import { endDateFromStart } from '../schedule/schedule-cpm.util.js';
@@ -103,9 +105,12 @@ export class InceptionService {
       this.prisma.projectMember.findMany({ where: { projectId }, ...MEMBER_SELECT }),
     ]);
     const memberById = new Map(members.map((m) => [m.id, m]));
+    const flags = await loadChecklistFlags(this.prisma);
     return this.state.responsibilities(state).map((role) => ({
       ...role,
       members: role.members.map((id) => memberById.get(id)!).filter(Boolean),
+      // Required or nice to have, as Setjeka sets it (item 15).
+      items: role.items.map((i) => ({ ...i, required: isRequired(flags, 'INCEPTION', role.key, i.code) })),
     }));
   }
 
@@ -114,10 +119,11 @@ export class InceptionService {
     if (!role || !role.items.some((i) => i.code === code)) throw new NotFoundException('Unknown PROCSA responsibility');
     const where = { projectId_stage_roleKey_code: { projectId, stage: 'INCEPTION' as const, roleKey, code } };
     if (done) {
+      const behalf = await onBehalfOf(this.prisma, projectId, userId, role.label, role.memberRoles, ['DEVELOPMENT_MANAGER', 'PROJECT_MANAGER'], roleKey);
       await this.prisma.responsibilityCheck.upsert({
         where,
-        update: { doneById: userId, note: note?.trim() || null, doneAt: new Date() },
-        create: { projectId, stage: 'INCEPTION', roleKey, code, doneById: userId, note: note?.trim() || null },
+        update: { doneById: userId, note: note?.trim() || null, doneAt: new Date(), onBehalfOf: behalf },
+        create: { projectId, stage: 'INCEPTION', roleKey, code, doneById: userId, note: note?.trim() || null, onBehalfOf: behalf },
       });
     } else {
       await this.prisma.responsibilityCheck.deleteMany({ where: { projectId, stage: 'INCEPTION', roleKey, code } });

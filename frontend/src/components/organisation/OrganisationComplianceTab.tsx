@@ -166,6 +166,8 @@ export function OrganisationComplianceTab({
           <span className="font-medium text-slate-700 dark:text-slate-200">{verifiedCount}</span>
         </p>
       </div>
+      {/* The user's rule (29 Nov 2026 review, item 16). */}
+      <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">Kept on file for the record. Missing or unverified documents never stop this firm being sent an RFQ, appointed or paid.</p>
 
       {required.length > 0 && (
         <div className="mb-3 flex flex-wrap gap-1.5">

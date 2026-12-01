@@ -5,6 +5,7 @@ import { Send, Stamp } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { ApiError } from '@/lib/api-client';
 import { defaultDueDate, dueLabel, dueTone, todayInput, type ApprovalOutcome } from '@/lib/signoff';
+import { ReopenDecision } from '@/components/signoff/ReopenDecision';
 import { SignedCopies } from './SignedCopies';
 import { formatDate } from '@/lib/dates';
 import { DateInput } from '@/components/ui/DateInput';
@@ -115,6 +116,7 @@ export function ClientApprovalBox({ projectId, documentId, revisionId, onChanged
 
       <div className="mt-1.5">
         <SignedCopies projectId={projectId} subjectId={revisionId} refresh={decided.length} />
+        <ReopenDecision subject="DOCUMENT_REVISION" subjectId={revisionId} decided={latest?.status === 'DECIDED'} onReopened={() => { load(); onChanged(); }} />
       </div>
     </div>
   );

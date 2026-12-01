@@ -40,6 +40,7 @@ const TYPE_LABEL: Record<CommentEntityType, string> = {
   WORK_PERMIT: 'Permit to work',
   SITE_DIARY: 'Site diary',
   PLANT_ITEM: 'Plant',
+  FEE_INVOICE: 'Setjeka invoice',
 };
 
 /** Human labels for the records notes are attached to, e.g.
@@ -160,6 +161,9 @@ export async function describeRecords(prisma: PrismaService, refs: { entityType:
         break;
       case 'NCR':
         put(type, (await prisma.nonConformance.findMany({ where, select: { id: true, number: true, title: true } })).map((r) => ({ id: r.id, label: `${r.number} ${r.title}` })));
+        break;
+      case 'FEE_INVOICE':
+        put(type, (await prisma.feeInvoice.findMany({ where, select: { id: true, number: true, externalNumber: true, description: true } })).map((r) => ({ id: r.id, label: `${r.externalNumber || `INV-${String(r.number).padStart(4, '0')}`} ${r.description}` })));
         break;
       case 'OPPORTUNITY':
         put(type, (await prisma.opportunity.findMany({ where, select: { id: true, name: true } })).map((r) => ({ id: r.id, label: r.name })));

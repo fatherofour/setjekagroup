@@ -124,6 +124,9 @@ export class PortalViewsService {
     if (!opportunity) throw new NotFoundException('Opportunity not found');
     if (!opportunity.clientVision?.trim()) throw new BadRequestException('There is no vision to confirm yet');
     if (opportunity.stage === 'CONVERTED') throw new BadRequestException('This development is already a project');
+    // Locked once confirmed (29 Nov 2026 review, item 8): only Setjeka can
+    // reopen it (ReopenService), and editing the vision clears it.
+    if (opportunity.visionConfirmedAt) throw new BadRequestException('You have already confirmed this vision. Ask Setjeka to reopen it if it needs changing');
     const now = new Date();
     await this.prisma.opportunity.update({ where: { id: opportunityId }, data: { visionConfirmedAt: now, visionConfirmedById: userId } });
     await markMilestone(this.prisma, { opportunityId }, 'CLIENT_VISION', now);

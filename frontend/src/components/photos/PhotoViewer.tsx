@@ -8,6 +8,7 @@ import { ApiError, apiFetchBlobUrl } from '@/lib/api-client';
 import { Select } from '@/components/ui/Select';
 import { CommentThread } from '@/components/project/CommentThread';
 import { AuthedImage } from './AuthedImage';
+import { PhotoDisputes } from './PhotoDisputes';
 import { mapLink, type PhotoLinkOptions, type SitePhoto } from '@/lib/sitePhotos';
 import { formatDateTime } from '@/lib/dates';
 
@@ -387,6 +388,8 @@ export function PhotoViewer({
             )}
           </div>
         )}
+
+        <PhotoDisputes key={`d-${photo.id}`} projectId={projectId} photo={photo} />
 
         <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
           <CommentThread key={photo.id} projectId={projectId} entityType="SITE_PHOTO" entityId={photo.id} />

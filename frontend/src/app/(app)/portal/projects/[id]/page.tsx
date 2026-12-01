@@ -13,6 +13,7 @@ import { CommentThread } from '@/components/project/CommentThread';
 import { SitePhotosPanel } from '@/components/photos/SitePhotosPanel';
 import { DecisionDialog } from '@/components/signoff/DecisionDialog';
 import { ReportsPanel } from '@/components/reports/ReportsPanel';
+import { FeesPanel } from '@/components/commercial/FeesPanel';
 import { InstructionsPanel } from '@/components/design/InstructionsPanel';
 import { dueLabel, dueTone, openSignedCopy } from '@/lib/signoff';
 import { formatDate } from '@/lib/dates';
@@ -576,6 +577,11 @@ export default function ClientProjectPage() {
 
       <Section id="requests" icon={<Mail size={18} />} title="Requests and letters" defaultOpen={false}>
         <InstructionsPanel projectId={id} />
+      </Section>
+
+      {/* Setjeka's invoices to the client and the statement (29 Nov 2026, item 6). */}
+      <Section id="fees" icon={<Wallet size={18} />} title="Setjeka's invoices" defaultOpen={false}>
+        <FeesPanel projectId={id} />
       </Section>
 
       <Section id="reports" icon={<FileText size={18} />} title="Reports" defaultOpen={false}>

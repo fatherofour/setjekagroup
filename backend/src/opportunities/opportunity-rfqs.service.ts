@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { Currency, OrganisationRegistrationStatus } from '../generated/prisma/enums.js';
 import { nextRfqNumber } from '../rfqs/rfqs.service.js';
 import { addConsultantMembers } from '../inception/team.js';
+import { complianceSummaries } from '../common/vendor-standing.js';
 import { rankQuotes, ratingSummaries, roleForDiscipline } from './consultant-ranking.js';
 import type {
   AwardRfqDto,
@@ -29,6 +30,11 @@ const RFQ_INCLUDE = {
 
 const OPEN_FOR_QUOTES = ['ISSUED', 'CLOSED'] as const;
 
+// Only firms Setjeka itself has turned away are left out of RFQ lists. A
+// firm whose registration is still a draft, submitted, under review or
+// waiting on more information is listed with its status as a badge: the
+// user's rule (29 Nov 2026 review, item 16) is that registration and
+// compliance documents are kept on file but never block an RFQ or progress.
 const INELIGIBLE_STATUSES: OrganisationRegistrationStatus[] = ['REJECTED', 'SUSPENDED', 'ARCHIVED'];
 
 /** Who an RFQ belongs to: an opportunity (PROCSA Stage 0.7, before any
@@ -89,8 +95,9 @@ export class OpportunityRfqsService {
     });
     const matching = contractors.filter((c) => c.disciplines.some((d) => d.trim().toLowerCase() === key));
     const ratings = await ratingSummaries(this.prisma, matching.map((c) => c.id));
+    const compliance = await complianceSummaries(this.prisma, matching.map((c) => c.id));
     return matching
-      .map(({ _count, ...c }) => ({ ...c, hasPortalAccess: _count.portalUsers > 0, rating: ratings.get(c.id)! }))
+      .map(({ _count, ...c }) => ({ ...c, hasPortalAccess: _count.portalUsers > 0, rating: ratings.get(c.id)!, compliance: compliance.get(c.id) ?? null }))
       .sort((a, b) => (b.rating.average ?? -1) - (a.rating.average ?? -1) || a.name.localeCompare(b.name));
   }
 

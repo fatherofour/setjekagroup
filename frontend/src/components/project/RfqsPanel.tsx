@@ -7,6 +7,7 @@ import { Award, Check, Database, Plus, Send, Trash2, UserPlus, X } from 'lucide-
 import { useAuth } from '@/lib/auth-context';
 import { ApiError } from '@/lib/api-client';
 import { Select } from '@/components/ui/Select';
+import { VendorStandingBadge, vendorStandingText } from '@/components/organisation/VendorStandingBadge';
 import type { Contractor } from '@/lib/contractors';
 import { formatQty, formatRate, type CostRegion, type CostResource } from '@/lib/commercial';
 import { SearchPicker } from '@/components/costs/SearchPicker';
@@ -511,8 +512,12 @@ function RfqDetailPanel({
             <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Invited vendors</h4>
             <ul className="mb-2 flex flex-wrap gap-1.5">
               {rfq.invitations.map((inv) => (
-                <li key={inv.id} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                <li key={inv.id} className="flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                   {inv.contractor.name}
+                  {(() => {
+                    const c = contractors.find((x) => x.id === inv.contractor.id);
+                    return c && (c.registrationStatus !== 'APPROVED' || (c.compliance && c.compliance.verified < c.compliance.required)) ? <VendorStandingBadge status={c.registrationStatus} compliance={c.compliance} /> : null;
+                  })()}
                 </li>
               ))}
             </ul>
@@ -524,7 +529,10 @@ function RfqDetailPanel({
                   className={`${inputClass} flex-1`}
                   options={[
                     { value: '', label: 'Select a vendor to invite…' },
-                    ...contractors.filter((c) => !invitedIds.has(c.id)).map((c) => ({ value: c.id, label: c.name })),
+                    // Unapproved and unverified firms are listed too, their
+                    // standing shown beside the name (29 Nov 2026, item 16:
+                    // compliance never blocks an RFQ). Archived firms are not.
+                    ...contractors.filter((c) => !invitedIds.has(c.id) && c.registrationStatus !== 'ARCHIVED').map((c) => ({ value: c.id, label: `${c.name}${vendorStandingText(c.registrationStatus, c.compliance)}` })),
                   ]}
                 />
                 <button

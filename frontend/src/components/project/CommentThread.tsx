@@ -43,7 +43,8 @@ type CommentEntityType =
   | 'HSE_INCIDENT'
   | 'WORK_PERMIT'
   | 'SITE_DIARY'
-  | 'PLANT_ITEM';
+  | 'PLANT_ITEM'
+  | 'FEE_INVOICE';
 
 type Priority = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 

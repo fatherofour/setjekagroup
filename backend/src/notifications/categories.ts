@@ -109,6 +109,10 @@ const CATEGORY: Record<NotificationType, AlertCategory> = {
   PERMIT_HANDED_BACK: 'ACTIONS',
   // Plant broken down or failed its inspection: the site team acts on it.
   PLANT_OUT_OF_USE: 'ACTIONS',
+  // A decision of the client's reopened by Setjeka is theirs to make again.
+  APPROVAL_REOPENED: 'APPROVALS',
+  // Setjeka disputes an upload: the uploader's to answer.
+  PHOTO_DISPUTED: 'ACTIONS',
   NOTE_FOR_YOU: 'ACTIONS',
   ACTION_ASSIGNED: 'ACTIONS',
   ACTION_COMPLETED: 'ACTIONS',

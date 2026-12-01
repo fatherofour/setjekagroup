@@ -31,6 +31,8 @@ export interface Contractor {
   withholdingTaxInfo: string | null;
   createdAt: string;
   updatedAt: string;
+  /** How complete the compliance file is (list endpoint only): a badge, never a block. */
+  compliance?: { required: number; onFile: number; verified: number; expired: number } | null;
 }
 
 export interface OrganisationContact {

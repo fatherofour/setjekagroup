@@ -1177,6 +1177,8 @@ enum CommentEntityType {
   WORK_PERMIT
   SITE_DIARY
   PLANT_ITEM
+  // Setjeka's fee invoices (29 Nov 2026 review, item 6).
+  FEE_INVOICE
 }
 
 model Comment {
@@ -1308,6 +1310,11 @@ enum NotificationType {
   PERMIT_DECIDED
   PERMIT_HANDED_BACK
   PLANT_OUT_OF_USE
+  // Setjeka reopened a client decision so the client can decide again
+  // (29 Nov 2026 review, item 8).
+  APPROVAL_REOPENED
+  // Setjeka disputes an outside party's site photo (item 11).
+  PHOTO_DISPUTED
 }
 
 model Notification {
@@ -2899,6 +2906,9 @@ model ResponsibilityCheck {
   doneBy    User         @relation(fields: [doneById], references: [id])
   note      String?
   doneAt    DateTime     @default(now())
+  // Ticked by Setjeka on another role's behalf, e.g. the PM ticking the QS's
+  // item (29 Nov 2026 review, item 10): "Uzoh Francis (Quantity Surveyor)".
+  onBehalfOf String?
 
   @@unique([projectId, stage, roleKey, code])
 }
@@ -5595,3 +5605,155 @@ model TakeoffMapping {
   @@unique([matchKey, workItemId])
   @@index([matchKey])
 }
+
+// ============================================================================
+// Go-live (the 29 Nov 2026 app review with Setjeka). Kept together at the end
+// of the file, each in its own migration.
+// ============================================================================
+
+// A client decision Setjeka reopened (item 8). Once the client approves or
+// signs something it is locked for them; only Setjeka can reopen it, with a
+// reason, so the client can decide again. The signed ApprovalRecord is never
+// edited: this row sits beside it. `subject` is an ApprovalSubject, or
+// CLIENT_VISION for the Stage 0 vision confirmation (not a signed record).
+model ApprovalReopening {
+  id               String   @id @default(uuid())
+  projectId        String?
+  opportunityId    String?
+  subject          String
+  subjectId        String
+  title            String
+  previousOutcome  String?
+  approvalRecordId String?
+  reason           String
+  reopenedById     String
+  reopenedByName   String
+  createdAt        DateTime @default(now())
+
+  @@index([subject, subjectId])
+  @@index([projectId])
+  @@index([opportunityId])
+}
+
+// Whether a stage checklist item is required or nice to have (item 15).
+// Setjeka sets it for every project, item by item; her marked-up PROCSA
+// agreement is to be applied as data. `stage` is a ProjectStage name
+// (INITIATION for Stage 0, run on the opportunity). An item with no row
+// keeps the platform's default (common/checklist-flags.ts).
+model ChecklistItemSetting {
+  id            String   @id @default(uuid())
+  stage         String
+  roleKey       String
+  code          String
+  required      Boolean
+  updatedById   String
+  updatedByName String
+  updatedAt     DateTime @updatedAt
+
+  @@unique([stage, roleKey, code])
+}
+
+// Setjeka's own fee on a project (item 6): a fixed amount per period, e.g.
+// 100,000 a month from January to June, in the project's currency. The
+// schedule makes the instalments; an instalment can also be added by hand.
+model FeeSchedule {
+  id          String       @id @default(uuid())
+  projectId   String       @unique
+  amount      Float
+  frequency   FeeFrequency @default(MONTHLY)
+  startDate   DateTime
+  endDate     DateTime
+  vatPct      Float        @default(0)
+  notes       String?
+  updatedById String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+enum FeeFrequency {
+  MONTHLY
+  QUARTERLY
+  ONCE
+}
+
+model FeeInstalment {
+  id          String   @id @default(uuid())
+  projectId   String
+  dueDate     DateTime
+  amount      Float
+  description String
+  // Made by the schedule (replaced when it changes, while uninvoiced) or by hand.
+  fromSchedule Boolean @default(true)
+  createdAt   DateTime @default(now())
+
+  @@index([projectId])
+}
+
+// An invoice for Setjeka's fee: raised in the platform (a PDF on the
+// letterhead) or uploaded (Setjeka's own). Numbered in one sequence across
+// all projects (INV-0001...). "Payment received on <date>" is recorded on it.
+model FeeInvoice {
+  id                String           @id @default(uuid())
+  projectId         String
+  number            Int              @unique
+  // The invoice's own number when Setjeka uploads one made elsewhere.
+  externalNumber    String?
+  instalmentId      String?          @unique
+  invoiceDate       DateTime
+  dueDate           DateTime?
+  description       String
+  amount            Float
+  vatPct            Float            @default(0)
+  vat               Float            @default(0)
+  total             Float
+  currency          String
+  status            FeeInvoiceStatus @default(ISSUED)
+  storedName        String?
+  originalFilename  String?
+  mimeType          String?
+  paidAt            DateTime?
+  paidAmount        Float?
+  paymentReference  String?
+  paymentRecordedById String?
+  cancelledReason   String?
+  createdById       String
+  createdByName     String
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([projectId])
+}
+
+enum FeeInvoiceStatus {
+  ISSUED
+  PAID
+  CANCELLED
+}
+
+// Setjeka disputing an outside party's site photo, on the photo (item 11),
+// with Setjeka's own photos attached as evidence. Discussed in the photo's
+// notes thread.
+model PhotoDispute {
+  id               String             @id @default(uuid())
+  projectId        String
+  photoId          String
+  statement        String
+  evidencePhotoIds String[]           @default([])
+  status           PhotoDisputeStatus @default(OPEN)
+  raisedById       String
+  raisedByName     String
+  resolution       String?
+  resolvedAt       DateTime?
+  resolvedById     String?
+  resolvedByName   String?
+  createdAt        DateTime           @default(now())
+
+  @@index([projectId])
+  @@index([photoId])
+}
+
+enum PhotoDisputeStatus {
+  OPEN
+  RESOLVED
+}
+
