@@ -270,7 +270,7 @@ export function SitePhotosPanel({ projectId, clientView = false }: { projectId: 
             value={source}
             onChange={setSource}
             options={[
-              { value: '', label: 'Everyone's photos' },
+              { value: '', label: "Everyone's photos" },
               { value: 'setjeka', label: "Setjeka's own photos" },
               { value: 'others', label: "Contractors' and others' uploads" },
             ]}
