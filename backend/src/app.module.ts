@@ -80,6 +80,7 @@ import { EstimatesModule } from './estimates/estimates.module.js';
 import { CommercialModule } from './commercial/commercial.module.js';
 import { ChecklistsModule } from './checklists/checklists.module.js';
 import { FeesModule } from './fees/fees.module.js';
+import { FinanceModule } from './finance/finance.module.js';
 import { ConceptApprovalsModule } from './concept-approvals/concept-approvals.module.js';
 import { LessonsModule } from './lessons/lessons.module.js';
 
@@ -161,6 +162,7 @@ import { LessonsModule } from './lessons/lessons.module.js';
     CommercialModule,
     ChecklistsModule,
     FeesModule,
+    FinanceModule,
     ConceptApprovalsModule,
     LessonsModule,
   ],

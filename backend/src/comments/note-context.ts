@@ -41,6 +41,7 @@ const TYPE_LABEL: Record<CommentEntityType, string> = {
   SITE_DIARY: 'Site diary',
   PLANT_ITEM: 'Plant',
   FEE_INVOICE: 'Setjeka invoice',
+  COMPANY_EXPENSE: 'Company expense',
   LESSON_LEARNED: 'Lesson learned',
 };
 

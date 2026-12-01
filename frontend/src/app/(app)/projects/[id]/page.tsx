@@ -160,8 +160,7 @@ const WORKSPACE_TABS: TabItem[] = [
   { value: 'photos', label: 'Site photos' },
   { value: 'technical', label: 'RFIs & Submittals' },
   { value: 'procurement', label: 'Procurement' },
-  // Shown as Finance since the 29 Nov 2026 review (item 6); the URL keeps tab=commercial.
-  { value: 'commercial', label: 'Finance' },
+  { value: 'commercial', label: 'Commercial' },
   { value: 'registers', label: 'Registers' },
   { value: 'reports', label: 'Reports' },
   // Setjeka's lessons learned at every stage (29 Nov 2026, item 20).

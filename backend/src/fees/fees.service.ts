@@ -19,9 +19,11 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
  * "payment received on <date>" is ticked against the invoice, and the
  * statement shows invoiced, paid and outstanding.
  *
- * Setjeka's staff manage it. The project's client sees their own invoices
- * and statement; nobody else outside Setjeka does (not the QS, not a
- * contractor). */
+ * Setjeka's administrators manage it: it is the company's own money, kept
+ * in Finance apart from a project's Commercial (the user, 1 Dec 2026). The
+ * project's client sees their own invoices and statement; nobody else does
+ * (not Setjeka's other staff, the QS or a contractor). An invoice with no
+ * project is to whoever billTo names, and only administrators see it. */
 @Injectable()
 export class FeesService {
   constructor(
@@ -37,12 +39,18 @@ export class FeesService {
       this.prisma.project.findUnique({ where: { id: projectId }, select: { id: true } }),
     ]);
     if (!project) throw new NotFoundException('Project not found');
-    if (user?.role === 'ADMIN' || user?.accountType === 'INTERNAL') return 'setjeka';
+    if (user?.role === 'ADMIN') return 'setjeka';
     if (await this.prisma.projectMember.findFirst({ where: { projectId, userId, role: 'CLIENT' } })) return 'client';
+    if (user?.accountType === 'INTERNAL') throw new ForbiddenException("Setjeka's fees are in Finance, open to its administrators");
     throw new NotFoundException('Project not found');
   }
 
-  private async setjeka(projectId: string, userId: string) {
+  private async setjeka(projectId: string | null, userId: string) {
+    if (projectId === null) {
+      const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+      if (user?.role !== 'ADMIN') throw new ForbiddenException("Only Setjeka's administrators manage its finances");
+      return;
+    }
     if ((await this.access(projectId, userId)) !== 'setjeka') throw new ForbiddenException("Only Setjeka manages its fees");
   }
 
@@ -136,7 +144,7 @@ export class FeesService {
 
   /** Next number in the one sequence across all projects. Retried if two
    * invoices are raised at the same moment (the number is unique). */
-  private async create(data: Omit<Prisma.FeeInvoiceUncheckedCreateInput, 'number'>) {
+  async createNumbered(data: Omit<Prisma.FeeInvoiceUncheckedCreateInput, 'number'>) {
     for (let attempt = 0; attempt < 5; attempt++) {
       const max = await this.prisma.feeInvoice.aggregate({ _max: { number: true } });
       try {
@@ -173,7 +181,7 @@ export class FeesService {
     const vatPct = dto.vatPct ?? (upload ? 0 : (schedule?.vatPct ?? 0));
     const vat = round2((amount * vatPct) / 100);
     const invoiceDate = dto.invoiceDate ? new Date(dto.invoiceDate) : new Date();
-    const inv = await this.create({
+    const inv = await this.createNumbered({
       projectId,
       instalmentId: dto.instalmentId ?? null,
       invoiceDate,
@@ -199,14 +207,14 @@ export class FeesService {
     return inv;
   }
 
-  private async invoice(projectId: string, id: string) {
+  private async invoice(projectId: string | null, id: string) {
     const inv = await this.prisma.feeInvoice.findFirst({ where: { id, projectId } });
     if (!inv) throw new NotFoundException('Invoice not found');
     return inv;
   }
 
   /** "Payment received on <date>" for an invoice. */
-  async markPaid(projectId: string, userId: string, id: string, dto: { paidAt: string; amount?: number; reference?: string }) {
+  async markPaid(projectId: string | null, userId: string, id: string, dto: { paidAt: string; amount?: number; reference?: string }) {
     await this.setjeka(projectId, userId);
     const inv = await this.invoice(projectId, id);
     if (inv.status === 'CANCELLED') throw new BadRequestException('This invoice is cancelled');
@@ -216,7 +224,7 @@ export class FeesService {
     return updated;
   }
 
-  async unmarkPaid(projectId: string, userId: string, id: string) {
+  async unmarkPaid(projectId: string | null, userId: string, id: string) {
     await this.setjeka(projectId, userId);
     const inv = await this.invoice(projectId, id);
     if (inv.status !== 'PAID') throw new BadRequestException('No payment is recorded on this invoice');
@@ -227,7 +235,7 @@ export class FeesService {
 
   /** An invoice is never deleted (its number is used); it can be cancelled
    * while unpaid, with a reason. */
-  async cancel(projectId: string, userId: string, id: string, reason: string) {
+  async cancel(projectId: string | null, userId: string, id: string, reason: string) {
     await this.setjeka(projectId, userId);
     const inv = await this.invoice(projectId, id);
     if (inv.status !== 'ISSUED') throw new BadRequestException(inv.status === 'PAID' ? 'A paid invoice cannot be cancelled' : 'This invoice is already cancelled');
@@ -238,19 +246,23 @@ export class FeesService {
   }
 
   /** The uploaded invoice's file, or the platform's PDF on the letterhead. */
-  async invoiceFile(projectId: string, userId: string, id: string): Promise<{ stored?: string; mimeType?: string; filename: string; pdf?: Uint8Array }> {
-    const who = await this.access(projectId, userId);
+  async invoiceFile(projectId: string | null, userId: string, id: string): Promise<{ stored?: string; mimeType?: string; filename: string; pdf?: Uint8Array }> {
+    const who = projectId === null ? (await this.setjeka(null, userId), 'setjeka') : await this.access(projectId, userId);
     const inv = await this.invoice(projectId, id);
     if (who === 'client' && inv.status === 'CANCELLED') throw new NotFoundException('Invoice not found');
     const ref = invoiceRef(inv);
     if (inv.storedName) return { stored: inv.storedName, mimeType: inv.mimeType ?? 'application/pdf', filename: inv.originalFilename ?? `${ref}.pdf` };
-    const project = await this.project(projectId);
+    // An invoice to someone other than a project's client (company Finance).
+    const project = projectId === null ? { name: inv.description, projectCode: null as string | null, client: inv.billTo } : await this.project(projectId);
+    const toRows: [string, string][] = projectId === null
+      ? [['To', inv.billTo ?? '—'], ...(inv.billToAddress ? ([['Address', inv.billToAddress]] as [string, string][]) : [])]
+      : [['To', project.client ?? 'The client'], ['Project', project.name]];
     const pdf = await letterPdf({
       title: `Tax invoice ${ref}`,
-      subtitle: `${project.name}${project.projectCode ? ` (${project.projectCode})` : ''}`,
-      footer: `Setjeka Group · Invoice ${ref} · ${project.name}`,
+      subtitle: projectId === null ? (inv.billTo ?? '') : `${project.name}${project.projectCode ? ` (${project.projectCode})` : ''}`,
+      footer: `Setjeka Group · Invoice ${ref}${projectId === null ? '' : ` · ${project.name}`}`,
       blocks: [
-        { kind: 'facts', rows: [['Invoice number', ref], ['Invoice date', formatDay(inv.invoiceDate) ?? ''], ['Payment due', formatDay(inv.dueDate) ?? '—'], ['To', project.client ?? 'The client'], ['Project', project.name]] },
+        { kind: 'facts', rows: [['Invoice number', ref], ['Invoice date', formatDay(inv.invoiceDate) ?? ''], ['Payment due', formatDay(inv.dueDate) ?? '—'], ...toRows] },
         { kind: 'space', height: 6 },
         {
           kind: 'table',

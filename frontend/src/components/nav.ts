@@ -1,4 +1,7 @@
 import {
+  Wallet,
+  Receipt,
+  ReceiptText,
   LayoutDashboard,
   Sun,
   FolderKanban,
@@ -149,9 +152,8 @@ export const COMPANY_NAV: NavEntry[] = [
   },
   {
     // Setjeka's own price data and estimates, and the firms it procures
-    // from (procurement sits under Commercial: the user, 2026-11-04). Shown
-    // as Finance since the 29 Nov 2026 review (item 6); same screens, same URLs.
-    label: 'Finance',
+    // from (procurement sits under Commercial: the user, 2026-11-04).
+    label: 'Commercial',
     icon: Coins,
     audience: 'internal',
     children: [
@@ -159,6 +161,20 @@ export const COMPANY_NAV: NavEntry[] = [
       { label: 'Estimates', href: '/estimates', icon: Calculator },
       { label: 'Rough estimates', href: '/rough-estimates', icon: Calculator },
       { label: 'Contractors', href: '/contractors', icon: HardHat },
+    ],
+  },
+  {
+    // Setjeka Group's own money (the user, 1 Dec 2026): invoices, payments
+    // received, expenses and each project's fee. Apart from Commercial, and
+    // for administrators only.
+    label: 'Finance',
+    icon: Wallet,
+    adminOnly: true,
+    children: [
+      { label: 'Overview', href: '/finance', icon: Wallet },
+      { label: 'Invoices', href: '/finance?tab=invoices', icon: Receipt },
+      { label: 'Expenses', href: '/finance?tab=expenses', icon: ReceiptText },
+      { label: 'Fee schedules', href: '/finance?tab=fees', icon: CalendarClock },
     ],
   },
   {
@@ -254,12 +270,11 @@ export const PROJECT_NAV: NavGroup[] = [
     ],
   },
   {
-    label: 'Finance',
+    label: 'Commercial',
     icon: Coins,
     stages: ['DOCUMENTATION_PROCUREMENT'],
     children: [
-      p('Project finance', Coins, '?tab=commercial'),
-      p("Setjeka's fees", Coins, '?tab=commercial&ctab=fees'),
+      p('Project commercials', Coins, '?tab=commercial'),
       p('Bills & cost plans', Calculator, '?tab=commercial&ctab=bills'),
       p('Contracts & valuations', FileSignature, '?tab=commercial&ctab=contracts'),
       p('Contractor payments', FileSignature, '?tab=commercial&ctab=payments'),

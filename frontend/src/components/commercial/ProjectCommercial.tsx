@@ -84,10 +84,14 @@ function ProjectEstimates({ projectId }: { projectId: string }) {
 export function ProjectCommercial({ projectId, currency, contractForm = null, isClient, internal }: { projectId: string; currency: string; contractForm?: ContractForm | null; isClient: boolean; internal: boolean }) {
   const terms = contractTerms(contractForm);
   const params = useSearchParams();
-  // Setjeka's fees are Setjeka's and the client's only; anyone else asking
-  // for them (a link in the menu) lands on the cost report.
+  // Setjeka's fees moved to Finance (the user, 1 Dec 2026): Commercial is the
+  // project's money, Finance the company's. An old link to them still opens
+  // them here for an administrator or the client; anyone else lands on the
+  // cost report.
+  const { user } = useAuth();
+  const admin = user?.role === 'ADMIN';
   const asked = params.get('ctab');
-  const [tab, setTab] = useState(asked === 'fees' && !internal && !isClient ? 'report' : (asked ?? (isClient ? 'variations' : 'report')));
+  const [tab, setTab] = useState(asked === 'fees' && !admin && !isClient ? 'report' : (asked ?? (isClient ? 'variations' : 'report')));
   const [version, setVersion] = useState(0);
   const changed = () => setVersion((v) => v + 1);
 
@@ -97,8 +101,6 @@ export function ProjectCommercial({ projectId, currency, contractForm = null, is
         { value: 'contracts', label: `${terms.certificate}s` },
         { value: 'payments', label: 'Contractor payments' },
         { value: 'report', label: 'Cost report' },
-        // Setjeka's invoices to the client and the statement (item 6).
-        { value: 'fees', label: "Setjeka's invoices" },
       ]
     : [
         { value: 'report', label: 'Cost report' },
@@ -112,8 +114,6 @@ export function ProjectCommercial({ projectId, currency, contractForm = null, is
         { value: 'invoices', label: 'Supplier invoices' },
         ...(internal
           ? [
-              // Setjeka's own fees: Setjeka only (29 Nov 2026, item 6).
-              { value: 'fees', label: "Setjeka's fees" },
               { value: 'estimates', label: 'Estimates' },
               { value: 'rom', label: 'Rough estimate' },
             ]
@@ -124,7 +124,20 @@ export function ProjectCommercial({ projectId, currency, contractForm = null, is
     <div className="space-y-4">
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === 'payments' && <PaymentRegisterPanel projectId={projectId} />}
-      {tab === 'fees' && (internal || isClient) && <FeesPanel projectId={projectId} />}
+      {tab === 'fees' && (admin || isClient) && (
+        <>
+          {admin && (
+            <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+              Setjeka&apos;s fees are kept in{' '}
+              <Link href="/finance?tab=fees" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+                Finance
+              </Link>
+              , apart from the project&apos;s Commercial.
+            </p>
+          )}
+          <FeesPanel projectId={projectId} />
+        </>
+      )}
       {tab === 'report' && <CostReportPanel projectId={projectId} version={version} />}
       {tab === 'budget' && <BudgetPanel projectId={projectId} onChanged={changed} internal={internal} />}
       {tab === 'variations' && <VariationsPanel projectId={projectId} currency={currency} isClient={isClient} internal={internal} terms={terms} onChanged={changed} />}

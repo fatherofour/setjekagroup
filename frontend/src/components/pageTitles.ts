@@ -15,8 +15,7 @@ import {
   ShieldCheck,
   FileSignature,
   type LucideIcon,
-  Settings,
-} from 'lucide-react';
+  Settings, Wallet } from 'lucide-react';
 import { projectPlace } from './nav';
 
 interface PageTitle {
@@ -41,6 +40,7 @@ const PAGE_TITLES: Record<string, PageTitle> = {
   '/rough-estimates': { label: 'Rough estimates', icon: Calculator },
   '/portal': { label: 'My Projects', icon: FolderKanban },
   '/operator': { label: 'Operator Portal', icon: FolderKanban },
+  '/finance': { label: 'Finance', icon: Wallet },
   '/portal/opportunities': { label: 'My Developments', icon: Lightbulb },
   '/portal/rfqs': { label: 'My RFQs', icon: FileSignature },
   '/notifications': { label: 'Notifications', icon: Bell },
