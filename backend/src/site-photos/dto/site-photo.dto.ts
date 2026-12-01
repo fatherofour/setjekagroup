@@ -47,6 +47,8 @@ export class PhotoVisibilityDto {
 }
 
 export interface SitePhotoQuery {
+  /** 'setjeka' for Setjeka's own photos, 'others' for outside parties' uploads (item 11). */
+  source?: string;
   q?: string;
   from?: string;
   to?: string;

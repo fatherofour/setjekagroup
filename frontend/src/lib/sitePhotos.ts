@@ -24,6 +24,9 @@ export interface SitePhoto {
   task: { id: string; title: string } | null;
   issue: { id: string; title: string } | null;
   noteCount: number;
+  /** Uploaded by Setjeka's own staff (item 11). */
+  bySetjeka?: boolean;
+  openDisputes?: number;
   createdAt: string;
 }
 

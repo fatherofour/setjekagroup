@@ -8,7 +8,7 @@ import type { CreateSitePhotoDto, SitePhotoQuery, UpdateSitePhotoDto } from './d
 import { photoRootDir } from './upload.util.js';
 
 const PHOTO_INCLUDE = {
-  uploadedBy: { select: { id: true, fullName: true } },
+  uploadedBy: { select: { id: true, fullName: true, accountType: true, role: true } },
   projectNode: { select: { id: true, name: true } },
   scheduleActivity: { select: { id: true, name: true } },
   task: { select: { id: true, title: true } },
@@ -45,6 +45,22 @@ export class SitePhotosService {
     return { internal, client };
   }
 
+  /** Setjeka's own photos are its record of the site (29 Nov 2026 review,
+   * item 11), kept apart from the contractors' uploads: an outside party
+   * other than the client sees them only when Setjeka has attached one as
+   * evidence in a dispute about that party's own upload. The client sees
+   * what Setjeka shares, as before. */
+  private async outsideScope(projectId: string, userId: string): Promise<Prisma.SitePhotoWhereInput> {
+    const disputes = await this.prisma.photoDispute.findMany({ where: { projectId }, select: { photoId: true, evidencePhotoIds: true } });
+    const mine = new Set((await this.prisma.sitePhoto.findMany({ where: { id: { in: disputes.map((d) => d.photoId) }, uploadedById: userId }, select: { id: true } })).map((p) => p.id));
+    const evidence = disputes.filter((d) => mine.has(d.photoId)).flatMap((d) => d.evidencePhotoIds);
+    return { OR: [{ uploadedBy: { accountType: 'EXTERNAL', role: { not: 'ADMIN' } } }, { id: { in: evidence } }] };
+  }
+
+  private withSource<T extends { uploadedBy: { accountType: string; role: string } }>(p: T) {
+    return { ...p, bySetjeka: p.uploadedBy.accountType === 'INTERNAL' || p.uploadedBy.role === 'ADMIN' };
+  }
+
   private async assertLinks(projectId: string, links: Links) {
     const checks: [string | null | undefined, () => Promise<unknown>, string][] = [
       [links.projectNodeId, () => this.prisma.projectNode.findFirst({ where: { id: links.projectNodeId!, projectId } }), 'Project area'],
@@ -76,8 +92,12 @@ export class SitePhotosService {
   }
 
   async findAll(projectId: string, userId: string, query: SitePhotoQuery) {
-    const { client } = await this.viewer(projectId, userId);
+    const { client, internal } = await this.viewer(projectId, userId);
     const and: Prisma.SitePhotoWhereInput[] = [{ projectId }];
+    if (!internal && !client) and.push(await this.outsideScope(projectId, userId));
+    // Setjeka's own photos, or the outside parties' uploads (item 11).
+    if (query.source === 'setjeka') and.push({ uploadedBy: { OR: [{ accountType: 'INTERNAL' }, { role: 'ADMIN' }] } });
+    else if (query.source === 'others') and.push({ uploadedBy: { accountType: 'EXTERNAL', role: { not: 'ADMIN' } } });
     if (client || query.shared === 'yes') and.push({ clientVisible: true });
     else if (query.shared === 'no') and.push({ clientVisible: false });
     if (query.from) and.push({ takenAt: { gte: new Date(/^\d{4}-\d{2}-\d{2}$/.test(query.from) ? `${query.from}T00:00:00.000+02:00` : query.from) } });
@@ -107,14 +127,17 @@ export class SitePhotosService {
       });
     }
     const photos = await this.prisma.sitePhoto.findMany({ where: { AND: and }, include: PHOTO_INCLUDE, orderBy: { takenAt: 'desc' }, take: 1000 });
-    return this.withNoteCounts(photos);
+    const open = await this.prisma.photoDispute.groupBy({ by: ['photoId'], where: { projectId, status: 'OPEN', photoId: { in: photos.map((p) => p.id) } }, _count: { _all: true } });
+    const disputed = new Map(open.map((o) => [o.photoId, o._count._all]));
+    return (await this.withNoteCounts(photos)).map((p) => ({ ...this.withSource(p), openDisputes: disputed.get(p.id) ?? 0 }));
   }
 
   async findOne(projectId: string, userId: string, id: string) {
-    const { client } = await this.viewer(projectId, userId);
-    const photo = await this.prisma.sitePhoto.findFirst({ where: { id, projectId, ...(client ? { clientVisible: true } : {}) }, include: PHOTO_INCLUDE });
+    const { client, internal } = await this.viewer(projectId, userId);
+    const scope = !internal && !client ? [await this.outsideScope(projectId, userId)] : [];
+    const photo = await this.prisma.sitePhoto.findFirst({ where: { AND: [{ id, projectId, ...(client ? { clientVisible: true } : {}) }, ...scope] }, include: PHOTO_INCLUDE });
     if (!photo) throw new NotFoundException('Photo not found');
-    return (await this.withNoteCounts([photo]))[0];
+    return this.withSource((await this.withNoteCounts([photo]))[0]);
   }
 
   async create(projectId: string, userId: string, dto: CreateSitePhotoDto, file: Express.Multer.File, thumb?: Express.Multer.File) {

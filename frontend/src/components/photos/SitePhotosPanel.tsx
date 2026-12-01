@@ -39,6 +39,8 @@ export function SitePhotosPanel({ projectId, clientView = false }: { projectId: 
     return issue ? `issue:${issue}` : task ? `task:${task}` : '';
   });
   const [shared, setShared] = useState('');
+  // Setjeka's own photos or the outside parties' uploads (item 11).
+  const [source, setSource] = useState('');
   const [openId, setOpenId] = useState<string | null>(() => searchParams.get('photo'));
   const [pending, setPending] = useState<File[] | null>(null);
   const [selecting, setSelecting] = useState(false);
@@ -58,6 +60,7 @@ export function SitePhotosPanel({ projectId, clientView = false }: { projectId: 
     if (from) params.set('from', from);
     if (to) params.set('to', to);
     if (shared) params.set('shared', shared);
+    if (source) params.set('source', source);
     const [kind, id] = linked.split(':');
     if (id) params.set(kind === 'issue' ? 'issueId' : kind === 'task' ? 'taskId' : kind === 'activity' ? 'scheduleActivityId' : 'projectNodeId', id);
     authedFetch<SitePhoto[]>(`/projects/${projectId}/site-photos?${params}`)
@@ -66,7 +69,7 @@ export function SitePhotosPanel({ projectId, clientView = false }: { projectId: 
         setError(null);
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : 'Could not load photos'));
-  }, [authedFetch, projectId, debouncedQ, from, to, shared, linked]);
+  }, [authedFetch, projectId, debouncedQ, from, to, shared, linked, source]);
 
   useEffect(load, [load]);
 
@@ -103,7 +106,7 @@ export function SitePhotosPanel({ projectId, clientView = false }: { projectId: 
 
   const openIndex = photos?.findIndex((p) => p.id === openId) ?? -1;
   const openPhoto = openIndex >= 0 ? photos![openIndex] : null;
-  const filtered = Boolean(debouncedQ || from || to || linked || shared);
+  const filtered = Boolean(debouncedQ || from || to || linked || shared || source);
 
   function pick(list: FileList | null) {
     const files = Array.from(list ?? []).filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
@@ -263,6 +266,19 @@ export function SitePhotosPanel({ projectId, clientView = false }: { projectId: 
         {internal && (
           <Select
             className={input}
+            aria-label="Whose photos"
+            value={source}
+            onChange={setSource}
+            options={[
+              { value: '', label: 'Everyone's photos' },
+              { value: 'setjeka', label: "Setjeka's own photos" },
+              { value: 'others', label: "Contractors' and others' uploads" },
+            ]}
+          />
+        )}
+        {internal && (
+          <Select
+            className={input}
             aria-label="Shared with client"
             value={shared}
             onChange={setShared}
@@ -361,6 +377,8 @@ export function SitePhotosPanel({ projectId, clientView = false }: { projectId: 
                             </span>
                           )}
                           {internal && p.clientVisible && <Eye size={12} aria-label="Shared with client" />}
+                          {internal && p.bySetjeka && <span className="rounded bg-emerald-700 px-1 text-[10px] font-semibold">Setjeka</span>}
+                          {(p.openDisputes ?? 0) > 0 && <span className="rounded bg-red-600 px-1 text-[10px] font-semibold">Disputed</span>}
                         </span>
                       </span>
                     </button>

@@ -1311,6 +1311,8 @@ enum NotificationType {
   // Setjeka reopened a client decision so the client can decide again
   // (29 Nov 2026 review, item 8).
   APPROVAL_REOPENED
+  // Setjeka disputes an outside party's site photo (item 11).
+  PHOTO_DISPUTED
 }
 
 model Notification {
@@ -5725,3 +5727,31 @@ enum FeeInvoiceStatus {
   PAID
   CANCELLED
 }
+
+// Setjeka disputing an outside party's site photo, on the photo (item 11),
+// with Setjeka's own photos attached as evidence. Discussed in the photo's
+// notes thread.
+model PhotoDispute {
+  id               String             @id @default(uuid())
+  projectId        String
+  photoId          String
+  statement        String
+  evidencePhotoIds String[]           @default([])
+  status           PhotoDisputeStatus @default(OPEN)
+  raisedById       String
+  raisedByName     String
+  resolution       String?
+  resolvedAt       DateTime?
+  resolvedById     String?
+  resolvedByName   String?
+  createdAt        DateTime           @default(now())
+
+  @@index([projectId])
+  @@index([photoId])
+}
+
+enum PhotoDisputeStatus {
+  OPEN
+  RESOLVED
+}
+

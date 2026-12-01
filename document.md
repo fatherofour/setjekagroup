@@ -4882,3 +4882,33 @@ Setjeka, 29 Nov 2026 review (item 7): "we also can have a similar register for t
 - **PDF** on the letterhead: `GET /projects/:id/payment-register/pdf`.
 - **Who sees it:** Setjeka, the QS and the client see every contract; a contractor sees only its own firm's contract(s) (the 14 Nov rule), via `GET /projects/:id/payment-register`.
 - **Checked (1 Dec, local, throwaway records): 13 of 13** (`e2e/golive-07-payments.mjs`): two contracts, a variation order approved by the client raises the main contract to 1,050,000; one certificate paid (230,000) and one certified (180,000): paid to date 230,000, remaining 820,000, certified 410,000; the QS and Setjeka named on each certificate, with the payment date; the QS and the client see both contracts, the contractor only its own; the PDF. The certificates were inserted directly (the valuation steps themselves are covered by the QS module's checks).
+
+### 2.71 The PM ticks the QS's items on the QS's behalf (2026-12-01)
+
+Setjeka, 29 Nov 2026 review (item 10): "the project manager should still have access to the quantity surveyor's portal ... we can tick off some of these on their behalf ... As long as there's a back end system that records who actually ticked it."
+
+- Setjeka's staff already see every role's PROCSA items and could tick them. Now a tick made by someone who doesn't hold the role is recorded **on behalf of** the role's holders: "Ticked by Chinonso Madu on behalf of Uzoh Francis (Quantity Surveyor), 01/12/2026". With nobody in the role yet it reads "on behalf of the Quantity Surveyor".
+- Applies on Inception (Stage 1) and the PROCSA tracker (Stages 2 to 6), for every outside role (QS, architect, engineers). The DM's and PM's own items are Setjeka's and are never "on behalf". A role-holder ticking their own item is recorded as theirs.
+- `ResponsibilityCheck.onBehalfOf` (migration `20261201130000_ticked_on_behalf`); `common/on-behalf.ts`.
+- Stage 0 ticks (on the opportunity) are all the DM's and PM's, so nothing changes there.
+- **Checked (1 Dec, local, throwaway records):** part of `e2e/golive-10-09.mjs` (18 of 18 with item 9): the PM sees the QS's Concept items and ticks one, recorded on the QS's behalf with the QS's name; the QS's own tick and the PM's own item are not "on behalf"; Stage 1 QS 1.7 ticked by the PM is on the QS's behalf.
+
+### 2.72 The audit log shows what changed, and Setjeka can reverse an edit (2026-12-01)
+
+Item 9 of the 29 Nov 2026 review (Andrew, in the meeting: "when you click, you see what they edited and what line they changed. And if you want to ... reverse what they did, you can").
+
+- **Before and after.** Edits to tasks, issues, risks, RFIs, meetings, programme activities, variations, the project structure, team members, documents, purchase orders, RFQs, plant, inspections, NCRs, instructions, QS contracts and the project itself are read before and after (`audit-log/audit-edits.ts`, the global interceptor). The entry keeps each changed field with its value before and after (`metadata.kind = FIELD_EDIT`). Other screens that log their own entries now also keep detail: fee schedule edits, invoices and payments, checklist flags, reopened decisions, photo disputes.
+- **Administration › Audit log:** each entry reads as a sentence ("edited task: title, description") and opens to a Field / Before / After table, with dates DD/MM/YYYY.
+- **Reverse.** "Reverse this edit" puts the fields back. Setjeka's staff only (`POST /audit-log/:id/reverse`; `GET /audit-log/:id` for the detail). It is refused when the record has been changed again since (the fields no longer hold the edit's values), when it was already reversed, or when the record is gone. Workflow fields (status, stage, decisions, numbers, dates of submission) are never put back: undo those through their own step. A reversal is itself an entry, with its own before and after, pointing at the one it reversed, and the original shows "reversed".
+- **Limits.** Only entries recorded from 1 Dec 2026 have detail. A reversal writes the fields directly, so it doesn't repeat the side effects the original screen may have had (for example a notice sent when a task was assigned): see confirm-with-setjeka.md. Screens not in the list above still log the action, without the field detail.
+- **Checked (1 Dec, local, throwaway records):** part of `e2e/golive-10-09.mjs` (18 of 18): a task edit keeps title and description before and after; an outside party can't open or reverse it; Setjeka reverses it and the task is as it was; the reversal is audited and can't be done twice; the list marks it reversed; an edit changed again since can't be reversed; a status change is shown but not reversible.
+
+### 2.73 Setjeka's own site photos, and disputing an upload on the upload (2026-12-01)
+
+Setjeka, 29 Nov 2026 review (item 11): "the contractor can manage it themselves the way they want to on their side, but this one is for us ... maybe the contractor is saying they've completed works on 7th floor, but we know that they're only halfway there. We need to be able to go into our own pictures and not their pictures."
+
+- **Setjeka's photos kept apart.** A photo uploaded by Setjeka's staff is Setjeka's (marked "Setjeka" in the gallery). Site photos gain a "Whose photos" filter for Setjeka: everyone's, Setjeka's own, or the contractors' and others' uploads (`?source=setjeka|others`).
+- **Contractors and consultants no longer see Setjeka's own photos**, except one Setjeka has attached as evidence in a dispute about that party's own upload. The client still sees what Setjeka shares. See confirm-with-setjeka.md.
+- **Dispute on the upload.** In the photo viewer, on an outside party's upload, Setjeka has "Dispute this upload": what is disputed, and Setjeka's own photos picked as evidence. The uploader is notified (`PHOTO_DISPUTED`), sees the dispute and the evidence, and the photo shows "Disputed" in the gallery. Setjeka closes it with the outcome. The discussion happens in the photo's own notes & actions thread. Setjeka's own photos can't be disputed, and only Setjeka raises or closes a dispute.
+- `PhotoDispute` (migration `20261201140000_photo_disputes`), `site-photos/photo-disputes.*`.
+- **Checked (1 Dec, local, throwaway records): 16 of 16** (`e2e/golive-11-photos.mjs`): the contractor's and Setjeka's photos marked and filtered; the contractor doesn't see or open Setjeka's photos; a contractor can't raise a dispute and Setjeka's own photo can't be disputed; Setjeka disputes the upload with two of its photos; the contractor is told, reads it, and can open the evidence; the upload shows disputed; Setjeka closes it; the contractor answers in the photo's notes.
