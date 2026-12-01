@@ -165,6 +165,8 @@ These were built on the user's go-ahead; the scope is still to confirm (1.1).
 - **Setjeka's own site photos (1 Dec, item 11).** Contractors and consultants no longer see the photos Setjeka's staff upload, except one Setjeka attaches as evidence in a dispute about their own upload. Please confirm this is what Setjeka wants.
 - **Invitation links last 7 days (1 Dec, item 12).** They were 1 hour, which was too short for a link shared on WhatsApp. Anyone holding the link in that week can set the password, so it should go only to the person invited. Please confirm 7 days.
 - **Concept design approval (1 Dec, item 18).** The project can't be put forward from Concept to Design until the client has approved the concept design in its portal. Please confirm this should be a hard rule on every project (Setjeka can still reopen a decision, but there's no override to skip the concept approval).
+- **Refurbishment business cases (1 Dec, item 19).** A revamp starts from the existing building's value as it stands, adds the works (with fees and contingency on them), strip-out and the income lost during the works, and is valued after the works as a sale or a letting. Please have the DM or QS confirm this is how Setjeka appraises a refurbishment.
+- **Needed-by dates following the programme (1 Dec, item 17).** Land rights follow a Stage 0 milestone's target date; project consents follow a programme activity's start. The dates update when their list is opened, not in the background.
 - **The QR check page is public.** Anyone with the signed document can open its record: the project name, who signed and when. It shows nothing else, and the reference can't be guessed.
 
 ## 6. Owed by us (the supplier)

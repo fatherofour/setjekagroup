@@ -21,6 +21,7 @@ interface LandRight {
   reference: string | null;
   status: Status;
   dueDate: string | null;
+  milestoneId?: string | null;
   evidenceNotes: string | null;
   site: { id: string; name: string } | null;
 }
@@ -52,8 +53,17 @@ export function LandRightsPanel({ opportunityId, sites, readOnly, onChange }: { 
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const selected = sites.find((s) => s.status === 'SELECTED');
-  const [form, setForm] = useState({ approvalType: '', category: 'ZONING', siteId: selected?.id ?? '', authority: '', dueDate: '' });
+  const [form, setForm] = useState({ approvalType: '', category: 'ZONING', siteId: selected?.id ?? '', authority: '', dueDate: '', milestoneId: '' });
   const base = `/opportunities/${opportunityId}/approvals`;
+  // The Stage 0 programme: a needed-by date can follow one of its
+  // milestones (29 Nov 2026 review, item 17).
+  const [milestones, setMilestones] = useState<{ id: string; name: string; targetDate: string | null }[]>([]);
+  useEffect(() => {
+    authedFetch<{ id: string; name: string; targetDate: string | null }[]>(`/opportunities/${opportunityId}/milestones`)
+      .then((m) => setMilestones(Array.isArray(m) ? m : []))
+      .catch(() => setMilestones([]));
+  }, [authedFetch, opportunityId]);
+  const milestoneOptions = [{ value: '', label: 'Its own date' }, ...milestones.map((m) => ({ value: m.id, label: `${m.name}${m.targetDate ? ` (${formatDate(m.targetDate)})` : ' (no date yet)'}` }))];
 
   const load = () =>
     authedFetch<LandRight[]>(base)
@@ -87,13 +97,14 @@ export function LandRightsPanel({ opportunityId, sites, readOnly, onChange }: { 
             category: form.category,
             siteId: form.siteId || undefined,
             authority: form.authority.trim() || undefined,
-            dueDate: form.dueDate || undefined,
+            dueDate: form.milestoneId ? undefined : form.dueDate || undefined,
+            milestoneId: form.milestoneId || undefined,
           },
         }),
       'Failed to add.',
     );
     setAdding(false);
-    setForm({ approvalType: '', category: 'ZONING', siteId: selected?.id ?? '', authority: '', dueDate: '' });
+    setForm({ approvalType: '', category: 'ZONING', siteId: selected?.id ?? '', authority: '', dueDate: '', milestoneId: '' });
   }
 
   const granted = items?.filter((i) => i.status === 'APPROVED').length ?? 0;
@@ -150,7 +161,13 @@ export function LandRightsPanel({ opportunityId, sites, readOnly, onChange }: { 
             <label className={labelClass} htmlFor="lr-due">
               Needed by
             </label>
-            <DateInput id="lr-due" className={inputClass} value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
+            <DateInput id="lr-due" className={inputClass} value={form.dueDate} disabled={Boolean(form.milestoneId)} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="lr-milestone">
+              Or follows the programme
+            </label>
+            <Select id="lr-milestone" value={form.milestoneId} onChange={(v) => setForm({ ...form, milestoneId: v })} className={inputClass} options={milestoneOptions} />
           </div>
           <div className="flex items-end gap-2">
             <button type="submit" disabled={!form.approvalType.trim()} className={primaryButton}>
@@ -180,7 +197,28 @@ export function LandRightsPanel({ opportunityId, sites, readOnly, onChange }: { 
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[i.status]}`} />
                         <span className="text-sm font-medium text-slate-800 dark:text-slate-100">{i.approvalType}</span>
-                        <span className="text-xs text-slate-500">{[i.authority, i.site?.name, i.reference && `ref ${i.reference}`, i.dueDate && `needed by ${formatDate(i.dueDate)}`].filter(Boolean).join(' · ')}</span>
+                        <span className="text-xs text-slate-500">
+                          {[
+                            i.authority,
+                            i.site?.name,
+                            i.reference && `ref ${i.reference}`,
+                            i.dueDate && `needed by ${formatDate(i.dueDate)}`,
+                            i.milestoneId && `follows "${milestones.find((m) => m.id === i.milestoneId)?.name ?? 'a milestone'}"`,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                        {!readOnly && milestones.length > 0 && (
+                          <div className="w-48">
+                            <Select
+                              aria-label={`Programme link of ${i.approvalType}`}
+                              value={i.milestoneId ?? ''}
+                              onChange={(v) => run(() => authedFetch(`${base}/${i.id}`, { method: 'PATCH', body: { milestoneId: v } }), 'Failed to update.')}
+                              className="h-8 w-full rounded-md border border-slate-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                              options={milestoneOptions}
+                            />
+                          </div>
+                        )}
                         {!readOnly && (
                           <div className="ml-auto flex items-center gap-1">
                             <div className="w-40">

@@ -33,4 +33,10 @@ export class CreateApprovalDto {
   @IsOptional()
   @IsString()
   evidenceNotes?: string;
+
+  /** The Stage 0 programme milestone it is needed by; its date then follows
+   * the milestone (item 17). Empty clears the link. */
+  @IsOptional()
+  @IsString()
+  milestoneId?: string | null;
 }

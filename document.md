@@ -4718,6 +4718,26 @@ Item 18 of the 29 Nov 2026 review (Andrew: "sometimes you have to have the clien
 - The go-live checks for items 8 and 15 now move a project from Design to Documentation, since Concept to Design waits on this.
 - **Checked (1 Dec, local, throwaway records): 15 of 15** (`e2e/golive-18-concept.mjs`): Concept to Design refused without it; only Setjeka sends it and only the client signs it; "with comments" needs comments; a rejection is signed and locked and still holds up Design; a revised concept approved with comments, its signed record kept and opened by the client; Setjeka reopens it and the client signs again; then the move to Design goes to the client.
 
+### 2.77 Refurbishment / revamp, beside develop to sell and develop to let (2026-12-01)
+
+Item 19 of the 29 Nov 2026 review (Andrew: "there are other development options that I need to add here, like a revamp project, something that we are just redoing something that is already there or adding something to what is already there").
+
+- **Business cases** (Stage 0) and **desktop viability** (Stage 1) offer a third development option, **Refurbishment / revamp**, with "After the works: sell / let".
+- **Its fields:** the existing building's value as it stands (the starting value, in place of land), any extra land bought, the area refurbished or added and its rate per m², strip-out and demolition, and the income lost while the works run. Fees and contingency are on the works, as for a new build; the sale or letting after the works is valued as before.
+- **Its results** add the value the works add (value after the works less the building as it stands) and the works' total spend; the residual reads "Most the existing building can be worth" (what it could be bought or held at while still meeting the target).
+- `ViabilityScenario.refurbishment`, `existingBuildingValue`, `stripOutCost`, `incomeLostDuringWorks` (migration `20261201160000_refurbishment_option`); `inception/viability.ts`.
+- **Checked (1 Dec, local, throwaway records): 7 of 7** (`e2e/golive-19-refurb.mjs`): a revamp with a 40m building, 30m works, 10% fees and contingency, 1.5m strip-out and 2m lost income costs 79.5m all in and adds 40m of value; a new build on the same figures ignores the refurbishment fields; a revamp can be let afterwards (net income ÷ cap rate).
+
+### 2.78 Needed-by dates follow the programme (2026-12-01)
+
+Setjeka, 29 Nov 2026 review (item 17): "I think that needed by date, those dates and everything, they can link back to the program."
+
+- **Stage 0 land rights** (0.5): each can follow one of the opportunity's programme milestones ("Or follows the programme" when adding, and a picker on each row). Its needed-by date is then the milestone's target date, and moves when the milestone moves. Unlinking keeps its own date. A milestone from another opportunity is refused.
+- **Project consents** (Inception › Consents & approvals, where Stage 0's land rights carry over): each can be needed by a programme activity, and its needed-by date is then that activity's start, moving with it.
+- The dates are brought up to date whenever the list is read (the app has no scheduler), so a reminder about a needed-by date reflects the programme as of the last time its list was opened. A link to a milestone or activity that was deleted is dropped.
+- `OpportunityApproval.milestoneId`, `ConsentApproval.scheduleActivityId` and `neededBy` (migration `20261201170000_needed_by_follows_programme`); `common/linked-dates.ts`.
+- **Checked (1 Dec, local, throwaway records): 11 of 11** (`e2e/golive-17-needed-by.mjs`): a land right linked to a milestone takes its date and follows it when it moves; another opportunity's milestone is refused; unlinked keeps its own date; a consent linked to an activity is needed by its start and follows it when it moves.
+
 ## 3. Frontend (Next.js)
 
 ### 3.1 App shell

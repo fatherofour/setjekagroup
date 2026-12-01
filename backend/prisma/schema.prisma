@@ -2451,6 +2451,9 @@ model OpportunityApproval {
   ownerId          String?
   owner            User?                     @relation(fields: [ownerId], references: [id])
   dueDate          DateTime?
+  // The Stage 0 programme milestone this is needed by; dueDate then
+  // follows the milestone's target date (29 Nov 2026 review, item 17).
+  milestoneId      String?
   // Evidence files are OpportunityDocuments linked to this approval;
   // this stays for a short note alongside them.
   evidenceNotes    String?
@@ -2686,6 +2689,9 @@ model ConsentApproval {
   notes              String?
   sourceApprovalId   String?
   sourceApproval     OpportunityApproval? @relation(fields: [sourceApprovalId], references: [id], onDelete: SetNull)
+  // Needed by the start of a programme activity, and follows it (item 17).
+  scheduleActivityId String?
+  neededBy           DateTime?
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
   expectedDecisionAt DateTime?

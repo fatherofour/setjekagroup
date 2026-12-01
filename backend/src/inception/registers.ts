@@ -72,6 +72,9 @@ export const REGISTERS: Record<string, RegisterConfig> = {
       status: { type: 'enum', values: ['NOT_STARTED', 'IN_PREPARATION', 'SUBMITTED', 'RETURNED_WITH_COMMENTS', 'APPROVED', 'REJECTED', 'NOT_REQUIRED'] },
       reference: { type: 'string', max: 120 },
       notes: { type: 'string' },
+      // Needed by the start of a programme activity, and follows it (item 17).
+      scheduleActivityId: { type: 'string', max: 60 },
+      neededBy: { type: 'date' },
     },
     include: { responsible: MEMBER_SELECT },
     orderBy: { createdAt: 'asc' },
