@@ -4827,3 +4827,20 @@ Setjeka, at the 29 Nov 2026 review (item 16): "I just don't want those to be a h
 - **Standing as a badge.** Each firm shows "Not yet approved" (unless approved) and "Docs n/m verified" (plus "k expired"), worked out at read time by `common/vendor-standing.ts` from the classification's required documents. The directory list (`GET /contractors`) carries the same `compliance` summary.
 - The Compliance tab says the documents are kept on file and never block.
 - **Checked (1 Dec, local, throwaway records): 7 of 7** (`e2e/golive-16-compliance.mjs`): a Draft firm with one unverified document is listed with its badge, and is invited to a project RFQ.
+
+### 2.67 The client's decisions lock; only Setjeka reopens them (2026-12-01)
+
+Setjeka, 29 Nov 2026 review (item 8): "once it's approved, basically the system locks it in. It's irreversible on their side, but on our side, we can make the change so that they can resubmit."
+
+- **Locked.** Every client decision endpoint already refused a decided record; the Stage 0 vision confirmation now does too (it could be confirmed again before).
+- **Reopen (Setjeka only).** `POST /approvals/reopen { subject, subjectId, reason }`, for any Setjeka staff account (internal or administrator); outside accounts get 403. A reason of at least 5 characters is required. What can be reopened, and the safety checks:
+  - Stage 1 documents (back to "with the client");
+  - stage moves: a rejected one goes back to pending; an approved one moves the project back to the earlier stage, but only if nothing has happened at a later stage since; one Setjeka advanced keeps the stage and only asks for the client's signature again;
+  - variations, unless a payment certificate has been issued on the contract since the approval;
+  - documents sent for approval, payment certificates (not once paid), the investment decision (the latest one, and not once the opportunity is at Approved or converted), and the vision confirmation;
+  - the concept approval (2.7x, item 18).
+- **On record.** The signed decision is never edited. A row in `ApprovalReopening` (migration `20261201100000_client_decision_lock`) keeps who reopened it, when, why and what it was; the audit log gets an entry (`metadata.kind = REOPENED`, with the reason).
+- **The client is told** in the app (`APPROVAL_REOPENED`, an approvals alert that can't be muted) and by email, with a link to decide again.
+- **On screen.** Under each decided item (Stage 1 documents, stage moves, variations, payment certificates, documents sent for approval, the investment decision, the vision): "Locked: the client's decision", with "Reopen for the client" and a reason box for Setjeka, and the reopening history. Outside parties see "Only Setjeka can reopen it".
+- **Not reopenable:** the certificate of completion (it can't be withdrawn, as before) and architects' register reviews (not the client's).
+- **Checked (1 Dec, local, throwaway records): 28 of 28** (`e2e/golive-08-reopen.mjs`): variation, stage move, vision and investment decision each locked, reopened by a Setjeka member with a reason, audited, notified, and decided again; the client can't reopen or see the history.

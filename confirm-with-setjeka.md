@@ -157,6 +157,7 @@ These were built on the user's go-ahead; the scope is still to confirm (1.1).
 - **One forecast (15 Nov).** The Overview, Commercial and the Portfolio show the cost report's forecast final cost, with unspent contingency shown beside it rather than counted as cost.
 - **Only Setjeka creates projects (11 Nov).** Outside parties are added to a project; they can't start one.
 - **Notes are as private as their record (11 Nov).** A contractor sees notes only on their own firm's site records; consultants see no notes on commercial records; outside parties see notes only from projects they're on.
+- **Reopening a client's decision (1 Dec, item 8).** Any Setjeka staff member can reopen a decision the client made, with a reason; the client is told and decides again. Reopening an approved stage move moves the project back a stage, and is refused once work has moved on to a later stage; an approved variation can't be reopened once a payment certificate on its contract has been issued since. Should reopening be limited to administrators or the project's PM?
 - **The QR check page is public.** Anyone with the signed document can open its record: the project name, who signed and when. It shows nothing else, and the reference can't be guessed.
 
 ## 6. Owed by us (the supplier)

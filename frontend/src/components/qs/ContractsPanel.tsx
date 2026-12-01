@@ -9,6 +9,7 @@ import { Select } from '@/components/ui/Select';
 import { cardClass, inputClass, labelClass, primaryButton, secondaryButton } from '@/lib/stage0';
 import { CommentThread } from '@/components/project/CommentThread';
 import { DecisionDialog } from '@/components/signoff/DecisionDialog';
+import { ReopenDecision } from '@/components/signoff/ReopenDecision';
 import { SignedCopies } from '@/components/signoff/SignedCopies';
 import { OUTCOME_LABEL, defaultDueDate, dueLabel, dueTone, todayInput, type ApprovalOutcome } from '@/lib/signoff';
 import { CONTRACT_FORMS, FINAL_ACCOUNT_STATUS, REVIEWER_OPTIONS, VALUATION_STATUS, download, money, reviewerTitle, type Contract, type Valuation, type ValuationLine } from '@/lib/qs';
@@ -338,6 +339,7 @@ function ValuationEditor({ projectId, id, onChanged, onClosed }: { projectId: st
           </button>
         )}
         {(v.certificateNumber || v.returnedReason) && <SignedCopies projectId={projectId} subjectId={v.id} refresh={signed} />}
+        <ReopenDecision subject="PAYMENT_CERTIFICATE" subjectId={v.id} decided={v.status === 'APPROVED' || v.status === 'REJECTED'} onReopened={() => run(() => authedFetch(base))} />
       </div>
 
       <div className={cardClass}>

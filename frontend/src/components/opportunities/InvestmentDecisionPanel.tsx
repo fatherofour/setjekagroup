@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { CheckCircle2, FileSignature, Gavel, XCircle } from 'lucide-react';
+import { ReopenDecision } from '@/components/signoff/ReopenDecision';
 import { useAuth } from '@/lib/auth-context';
 import { ApiError } from '@/lib/api-client';
 import { acquisitionLabel, cardClass, formatMoney, inputClass, primaryButton } from '@/lib/stage0';
@@ -46,11 +47,12 @@ export function InvestmentDecisionPanel({ opportunityId, stage, onChanged }: { o
   const [error, setError] = useState<string | null>(null);
   const base = `/opportunities/${opportunityId}/decisions`;
 
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     authedFetch<Decision[]>(base)
       .then(setDecisions)
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Failed to load decisions.'));
-  }, [authedFetch, base]);
+  }, [authedFetch, base, tick]);
 
   async function send() {
     setBusy(true);
@@ -84,6 +86,11 @@ export function InvestmentDecisionPanel({ opportunityId, stage, onChanged }: { o
   const clientApproved = latest?.status === 'APPROVED' ? latest : null;
   const clientRejected = latest?.status === 'REJECTED' ? latest : null;
   const approvedStage = stage === 'APPROVED' || stage === 'CONVERTED';
+  // Locked once the client decides (29 Nov 2026, item 8); Setjeka can
+  // reopen the latest decision while the opportunity isn't yet Approved.
+  const reopen = (d: Decision) => (
+    <ReopenDecision subject="INVESTMENT_DECISION" subjectId={d.id} decided={d.status !== 'PENDING' && !approvedStage} onReopened={() => { setTick((t) => t + 1); onChanged(); }} />
+  );
   const canSend = !pending && !clientApproved && ['IDENTIFIED', 'UNDER_EVALUATION', 'ON_HOLD'].includes(stage);
   const signed = (d: Decision) =>
     d.approvalRecordId && (
@@ -124,6 +131,7 @@ export function InvestmentDecisionPanel({ opportunityId, stage, onChanged }: { o
             Signed by {clientApproved.decidedBy?.fullName} on {clientApproved.decidedAt && formatDate(clientApproved.decidedAt)}. {signed(clientApproved)}
           </p>
           {clientApproved.decisionComment && <p className="mt-1 text-xs text-slate-700 dark:text-slate-200">“{clientApproved.decisionComment}”</p>}
+          {reopen(clientApproved)}
           {approvedStage ? (
             <p className="mt-2 text-xs text-emerald-800 dark:text-emerald-300">{stage === 'CONVERTED' ? 'Approved and converted into a project.' : 'Approved. Next: Move to Inception creates the project.'}</p>
           ) : (
@@ -143,6 +151,7 @@ export function InvestmentDecisionPanel({ opportunityId, stage, onChanged }: { o
             Signed by {clientRejected.decidedBy?.fullName} on {clientRejected.decidedAt && formatDate(clientRejected.decidedAt)}. {signed(clientRejected)}
           </p>
           {clientRejected.decisionComment && <p className="mt-1 text-xs text-slate-700 dark:text-slate-200">“{clientRejected.decisionComment}”</p>}
+          {reopen(clientRejected)}
           <p className="mt-2 text-xs text-slate-500">Rework the case and send it again, or move the opportunity to On hold or Rejected.</p>
         </div>
       )}

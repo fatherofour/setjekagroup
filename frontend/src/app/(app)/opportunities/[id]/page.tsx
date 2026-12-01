@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { CommentThread } from '@/components/project/CommentThread';
 import { ArrowLeft, Check, CheckCircle2, Clock, Pencil, X } from 'lucide-react';
+import { ReopenDecision } from '@/components/signoff/ReopenDecision';
 import { useAuth } from '@/lib/auth-context';
 import { ApiError } from '@/lib/api-client';
 import { Select } from '@/components/ui/Select';
@@ -470,6 +471,7 @@ export default function OpportunityDetailPage() {
                 </span>
               ) : null}
             </div>
+            <ReopenDecision subject="CLIENT_VISION" subjectId={opportunity.id} decided={Boolean(opportunity.visionConfirmedAt) && !converted} onReopened={load} />
           </div>
 
           {opportunity.client && (

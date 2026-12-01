@@ -1306,6 +1306,9 @@ enum NotificationType {
   PERMIT_DECIDED
   PERMIT_HANDED_BACK
   PLANT_OUT_OF_USE
+  // Setjeka reopened a client decision so the client can decide again
+  // (29 Nov 2026 review, item 8).
+  APPROVAL_REOPENED
 }
 
 model Notification {
@@ -5592,4 +5595,33 @@ model TakeoffMapping {
 
   @@unique([matchKey, workItemId])
   @@index([matchKey])
+}
+
+// ============================================================================
+// Go-live (the 29 Nov 2026 app review with Setjeka). Kept together at the end
+// of the file, each in its own migration.
+// ============================================================================
+
+// A client decision Setjeka reopened (item 8). Once the client approves or
+// signs something it is locked for them; only Setjeka can reopen it, with a
+// reason, so the client can decide again. The signed ApprovalRecord is never
+// edited: this row sits beside it. `subject` is an ApprovalSubject, or
+// CLIENT_VISION for the Stage 0 vision confirmation (not a signed record).
+model ApprovalReopening {
+  id               String   @id @default(uuid())
+  projectId        String?
+  opportunityId    String?
+  subject          String
+  subjectId        String
+  title            String
+  previousOutcome  String?
+  approvalRecordId String?
+  reason           String
+  reopenedById     String
+  reopenedByName   String
+  createdAt        DateTime @default(now())
+
+  @@index([subject, subjectId])
+  @@index([projectId])
+  @@index([opportunityId])
 }

@@ -8,6 +8,7 @@ import { cardClass, inputClass, primaryButton } from '@/lib/stage0';
 import { DELIVERABLE_STATUS_LABEL, DELIVERABLE_STATUS_TONE, type DeliverableStatus } from '@/lib/inception';
 import { OUTCOME_LABEL, defaultDueDate, dueLabel, dueTone, todayInput, type ApprovalOutcome } from '@/lib/signoff';
 import { DecisionDialog } from '@/components/signoff/DecisionDialog';
+import { ReopenDecision } from '@/components/signoff/ReopenDecision';
 import { SignedCopies } from '@/components/signoff/SignedCopies';
 import { formatDate } from '@/lib/dates';
 import { DateInput } from '@/components/ui/DateInput';
@@ -178,6 +179,7 @@ export function SignOffSection({ projectId, stage, onGoTo, onChanged }: { projec
                 {d.id && (
                   <div className="mt-1.5 pl-6">
                     <SignedCopies projectId={projectId} subjectId={d.id} refresh={refresh} compact />
+                    <ReopenDecision subject="STAGE_DELIVERABLE" subjectId={d.id} decided={d.status === 'APPROVED' || d.status === 'REVISION_REQUESTED'} onReopened={() => { void load(); onChanged?.(); }} />
                   </div>
                 )}
 
