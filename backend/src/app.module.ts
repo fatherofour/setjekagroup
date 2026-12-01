@@ -78,6 +78,7 @@ import { CostDatabaseModule } from './cost-database/cost-database.module.js';
 import { EstimatesModule } from './estimates/estimates.module.js';
 import { CommercialModule } from './commercial/commercial.module.js';
 import { ChecklistsModule } from './checklists/checklists.module.js';
+import { FeesModule } from './fees/fees.module.js';
 
 @Module({
   imports: [
@@ -156,6 +157,7 @@ import { ChecklistsModule } from './checklists/checklists.module.js';
     EstimatesModule,
     CommercialModule,
     ChecklistsModule,
+    FeesModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_INTERCEPTOR, useClass: AuditLogInterceptor }],

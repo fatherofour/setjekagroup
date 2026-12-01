@@ -1175,6 +1175,8 @@ enum CommentEntityType {
   WORK_PERMIT
   SITE_DIARY
   PLANT_ITEM
+  // Setjeka's fee invoices (29 Nov 2026 review, item 6).
+  FEE_INVOICE
 }
 
 model Comment {
@@ -5642,4 +5644,81 @@ model ChecklistItemSetting {
   updatedAt     DateTime @updatedAt
 
   @@unique([stage, roleKey, code])
+}
+
+// Setjeka's own fee on a project (item 6): a fixed amount per period, e.g.
+// 100,000 a month from January to June, in the project's currency. The
+// schedule makes the instalments; an instalment can also be added by hand.
+model FeeSchedule {
+  id          String       @id @default(uuid())
+  projectId   String       @unique
+  amount      Float
+  frequency   FeeFrequency @default(MONTHLY)
+  startDate   DateTime
+  endDate     DateTime
+  vatPct      Float        @default(0)
+  notes       String?
+  updatedById String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+enum FeeFrequency {
+  MONTHLY
+  QUARTERLY
+  ONCE
+}
+
+model FeeInstalment {
+  id          String   @id @default(uuid())
+  projectId   String
+  dueDate     DateTime
+  amount      Float
+  description String
+  // Made by the schedule (replaced when it changes, while uninvoiced) or by hand.
+  fromSchedule Boolean @default(true)
+  createdAt   DateTime @default(now())
+
+  @@index([projectId])
+}
+
+// An invoice for Setjeka's fee: raised in the platform (a PDF on the
+// letterhead) or uploaded (Setjeka's own). Numbered in one sequence across
+// all projects (INV-0001...). "Payment received on <date>" is recorded on it.
+model FeeInvoice {
+  id                String           @id @default(uuid())
+  projectId         String
+  number            Int              @unique
+  // The invoice's own number when Setjeka uploads one made elsewhere.
+  externalNumber    String?
+  instalmentId      String?          @unique
+  invoiceDate       DateTime
+  dueDate           DateTime?
+  description       String
+  amount            Float
+  vatPct            Float            @default(0)
+  vat               Float            @default(0)
+  total             Float
+  currency          String
+  status            FeeInvoiceStatus @default(ISSUED)
+  storedName        String?
+  originalFilename  String?
+  mimeType          String?
+  paidAt            DateTime?
+  paidAmount        Float?
+  paymentReference  String?
+  paymentRecordedById String?
+  cancelledReason   String?
+  createdById       String
+  createdByName     String
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([projectId])
+}
+
+enum FeeInvoiceStatus {
+  ISSUED
+  PAID
+  CANCELLED
 }

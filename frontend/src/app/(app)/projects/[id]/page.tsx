@@ -158,7 +158,8 @@ const WORKSPACE_TABS: TabItem[] = [
   { value: 'photos', label: 'Site photos' },
   { value: 'technical', label: 'RFIs & Submittals' },
   { value: 'procurement', label: 'Procurement' },
-  { value: 'commercial', label: 'Commercial' },
+  // Shown as Finance since the 29 Nov 2026 review (item 6); the URL keeps tab=commercial.
+  { value: 'commercial', label: 'Finance' },
   { value: 'registers', label: 'Registers' },
   { value: 'reports', label: 'Reports' },
   { value: 'team', label: 'Team' },

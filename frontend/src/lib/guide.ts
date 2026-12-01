@@ -645,8 +645,9 @@ export const SCREENS: Record<string, ByPersona<ScreenGuide>> = {
   },
   'project.commercial': {
     setjeka: {
-      title: 'Commercial',
+      title: 'Finance',
       steps: [
+        s("Setjeka's fees", 'Set the fee schedule (e.g. a fixed amount a month), raise or upload each invoice, tick "payment received" with its date, and download the statement.'),
         s('Budget', 'Budget by cost code with contingency, or adopt a bill the QS issued. Lock it as the approved baseline.'),
         s('Variations', 'Raise a variation (or turn an instruction into one), let the QS assess it, and send it to the client. Only the client approves it.'),
         s("The QS's bills", 'Accept each bill or estimate the QS issues. Tender on the bill for tender, and set up the contract from the award.'),
@@ -654,7 +655,7 @@ export const SCREENS: Record<string, ByPersona<ScreenGuide>> = {
       ],
     },
     qs: {
-      title: 'Commercial',
+      title: 'Finance',
       steps: [
         s('Bills and cost plans', 'Your estimates and bills, stage by stage. Import from your own software as Excel or CSV, or work here. Issuing a revision sends it to Setjeka.'),
         s('Variations', "Price each variation with your assessed value and link it to its contract. Setjeka sends it to the client."),
@@ -663,8 +664,9 @@ export const SCREENS: Record<string, ByPersona<ScreenGuide>> = {
       ],
     },
     client: {
-      title: 'Commercial',
+      title: 'Finance',
       steps: [
+        s("Setjeka's invoices", "Setjeka's invoices to you for this project, what has been paid, and the statement as a PDF."),
         s('Your budget', 'The budget, its contingency and variations. Variations wait for your approval in Approvals.'),
         s('Payment certificates', 'Setjeka issues each certificate after the QS and the architect. Only you approve payment.'),
       ],

@@ -14,6 +14,8 @@ import { CostReportPanel } from './CostReportPanel';
 import { BudgetPanel } from './BudgetPanel';
 import { VariationsPanel } from './VariationsPanel';
 import { InvoicesPanel } from './InvoicesPanel';
+import { FeesPanel } from './FeesPanel';
+import { PaymentRegisterPanel } from '@/components/qs/PaymentRegisterPanel';
 import { BillsPanel } from '@/components/qs/BillsPanel';
 import { ContractsPanel } from '@/components/qs/ContractsPanel';
 import { PriceIndicesPanel } from '@/components/qs/EscalationPanels';
@@ -82,7 +84,10 @@ function ProjectEstimates({ projectId }: { projectId: string }) {
 export function ProjectCommercial({ projectId, currency, contractForm = null, isClient, internal }: { projectId: string; currency: string; contractForm?: ContractForm | null; isClient: boolean; internal: boolean }) {
   const terms = contractTerms(contractForm);
   const params = useSearchParams();
-  const [tab, setTab] = useState(params.get('ctab') ?? (isClient ? 'variations' : 'report'));
+  // Setjeka's fees are Setjeka's and the client's only; anyone else asking
+  // for them (a link in the menu) lands on the cost report.
+  const asked = params.get('ctab');
+  const [tab, setTab] = useState(asked === 'fees' && !internal && !isClient ? 'report' : (asked ?? (isClient ? 'variations' : 'report')));
   const [version, setVersion] = useState(0);
   const changed = () => setVersion((v) => v + 1);
 
@@ -90,7 +95,10 @@ export function ProjectCommercial({ projectId, currency, contractForm = null, is
     ? [
         { value: 'variations', label: terms.variations },
         { value: 'contracts', label: `${terms.certificate}s` },
+        { value: 'payments', label: 'Contractor payments' },
         { value: 'report', label: 'Cost report' },
+        // Setjeka's invoices to the client and the statement (item 6).
+        { value: 'fees', label: "Setjeka's invoices" },
       ]
     : [
         { value: 'report', label: 'Cost report' },
@@ -98,10 +106,14 @@ export function ProjectCommercial({ projectId, currency, contractForm = null, is
         { value: 'variations', label: terms.variations },
         { value: 'bills', label: 'Bills & cost plans' },
         { value: 'contracts', label: 'Contracts & valuations' },
+        // The contractor payment register (29 Nov 2026, item 7).
+        { value: 'payments', label: 'Contractor payments' },
         { value: 'indices', label: 'Price indices' },
         { value: 'invoices', label: 'Supplier invoices' },
         ...(internal
           ? [
+              // Setjeka's own fees: Setjeka only (29 Nov 2026, item 6).
+              { value: 'fees', label: "Setjeka's fees" },
               { value: 'estimates', label: 'Estimates' },
               { value: 'rom', label: 'Rough estimate' },
             ]
@@ -111,6 +123,8 @@ export function ProjectCommercial({ projectId, currency, contractForm = null, is
   return (
     <div className="space-y-4">
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
+      {tab === 'payments' && <PaymentRegisterPanel projectId={projectId} />}
+      {tab === 'fees' && (internal || isClient) && <FeesPanel projectId={projectId} />}
       {tab === 'report' && <CostReportPanel projectId={projectId} version={version} />}
       {tab === 'budget' && <BudgetPanel projectId={projectId} onChanged={changed} internal={internal} />}
       {tab === 'variations' && <VariationsPanel projectId={projectId} currency={currency} isClient={isClient} internal={internal} terms={terms} onChanged={changed} />}
