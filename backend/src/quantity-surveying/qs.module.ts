@@ -12,10 +12,12 @@ import { SiteMeasureController } from './site-measure.controller.js';
 import { SiteMeasureService } from './site-measure.service.js';
 import { EscalationController } from './escalation.controller.js';
 import { EscalationService } from './escalation.service.js';
+import { PaymentRegisterController } from './payment-register.controller.js';
+import { PaymentRegisterService } from './payment-register.service.js';
 
 @Module({
   imports: [PermissionsModule, ProjectsModule, NotificationsModule, SignoffModule],
-  controllers: [QsController, SiteMeasureController, EscalationController],
-  providers: [QsAccessService, CostPlansService, ContractsService, ValuationsService, SiteMeasureService, EscalationService],
+  controllers: [QsController, SiteMeasureController, EscalationController, PaymentRegisterController],
+  providers: [QsAccessService, CostPlansService, ContractsService, ValuationsService, SiteMeasureService, EscalationService, PaymentRegisterService],
 })
 export class QsModule {}
