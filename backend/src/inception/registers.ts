@@ -124,6 +124,11 @@ export const REGISTERS: Record<string, RegisterConfig> = {
       vacancyPct: { type: 'number', min: 0, max: 100 },
       capRatePct: { type: 'number', min: 0, max: 100 },
       targetProfitPct: { type: 'number', min: 0, max: 1000 },
+      // Refurbishment / revamp (item 19).
+      refurbishment: { type: 'bool' },
+      existingBuildingValue: { type: 'number', min: 0 },
+      stripOutCost: { type: 'number', min: 0 },
+      incomeLostDuringWorks: { type: 'number', min: 0 },
       assumptions: { type: 'string' },
     },
     include: { createdBy: { select: { fullName: true } } },

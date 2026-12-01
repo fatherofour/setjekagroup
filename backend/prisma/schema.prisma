@@ -2602,6 +2602,13 @@ model ViabilityScenario {
   vacancyPct             Float                @default(5)
   capRatePct             Float                @default(9)
   targetProfitPct        Float                @default(20)
+  // Refurbishment / revamp: redo or add to an existing building (29 Nov
+  // 2026 review, item 19), beside develop to sell and develop to let.
+  // revenueMode then says what happens after the works (sell or let).
+  refurbishment          Boolean              @default(false)
+  existingBuildingValue  Float                @default(0)
+  stripOutCost           Float                @default(0)
+  incomeLostDuringWorks  Float                @default(0)
   assumptions            String?
   createdById            String
   createdBy              User                 @relation(fields: [createdById], references: [id])

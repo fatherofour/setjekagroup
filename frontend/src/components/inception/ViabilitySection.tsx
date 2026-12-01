@@ -22,6 +22,8 @@ interface Result {
   yieldOnCostPct: number | null;
   residualLandValue: number;
   viable: boolean;
+  valueUplift?: number | null;
+  refurbishmentSpend?: number | null;
 }
 
 interface Scenario {
@@ -29,6 +31,7 @@ interface Scenario {
   name: string;
   isPreferred: boolean;
   revenueMode: 'SALE' | 'RENTAL';
+  refurbishment?: boolean;
   assumptions: string | null;
   targetProfitPct: number;
   createdBy: { fullName: string };
@@ -36,13 +39,18 @@ interface Scenario {
   [key: string]: unknown;
 }
 
-const NUMBER_FIELDS: { group: string; fields: { name: string; label: string; mode?: 'SALE' | 'RENTAL' }[] }[] = [
+// `refurb`: true shows a field only for a refurbishment, false only for a
+// new build; the label can differ for a refurbishment (item 19).
+const NUMBER_FIELDS: { group: string; fields: { name: string; label: string; refurbLabel?: string; mode?: 'SALE' | 'RENTAL'; refurb?: boolean }[] }[] = [
   {
     group: 'Costs',
     fields: [
-      { name: 'landCost', label: 'Land cost' },
-      { name: 'gbaSqm', label: 'Gross building area (m²)' },
-      { name: 'constructionRatePerSqm', label: 'Construction rate per m²' },
+      { name: 'existingBuildingValue', label: 'Existing building, as it stands', refurb: true },
+      { name: 'landCost', label: 'Land cost', refurbLabel: 'Extra land bought (if any)' },
+      { name: 'gbaSqm', label: 'Gross building area (m²)', refurbLabel: 'Area refurbished or added (m²)' },
+      { name: 'constructionRatePerSqm', label: 'Construction rate per m²', refurbLabel: 'Refurbishment rate per m²' },
+      { name: 'stripOutCost', label: 'Strip-out and demolition', refurb: true },
+      { name: 'incomeLostDuringWorks', label: 'Income lost during the works', refurb: true },
       { name: 'professionalFeesPct', label: 'Professional fees (% of construction)' },
       { name: 'contingencyPct', label: 'Contingency (% of construction)' },
       { name: 'otherCosts', label: 'Other costs' },
@@ -53,9 +61,9 @@ const NUMBER_FIELDS: { group: string; fields: { name: string; label: string; mod
   {
     group: 'Revenue',
     fields: [
-      { name: 'sellableAreaSqm', label: 'Sellable area (m²)', mode: 'SALE' },
+      { name: 'sellableAreaSqm', label: 'Sellable area (m²)', refurbLabel: 'Sellable area after the works (m²)', mode: 'SALE' },
       { name: 'salePricePerSqm', label: 'Sale price per m²', mode: 'SALE' },
-      { name: 'lettableAreaSqm', label: 'Lettable area (m²)', mode: 'RENTAL' },
+      { name: 'lettableAreaSqm', label: 'Lettable area (m²)', refurbLabel: 'Lettable area after the works (m²)', mode: 'RENTAL' },
       { name: 'rentPerSqmMonth', label: 'Rent per m² per month', mode: 'RENTAL' },
       { name: 'vacancyPct', label: 'Vacancy (%)', mode: 'RENTAL' },
       { name: 'capRatePct', label: 'Capitalisation rate (%)', mode: 'RENTAL' },
@@ -134,6 +142,7 @@ export function ViabilitySection({
     const values: Record<string, string> = {
       name: s?.name ?? (scenarios?.length ? `Scenario ${scenarios.length + 1}` : 'Base case'),
       revenueMode: s?.revenueMode ?? prefill?.revenueMode ?? 'SALE',
+      refurbishment: s?.refurbishment ? 'true' : '',
       assumptions: s?.assumptions ?? prefill?.assumptions ?? '',
     };
     for (const g of NUMBER_FIELDS) for (const f of g.fields) values[f.name] = s ? String(s[f.name] ?? '') : (prefill?.[f.name] ?? DEFAULTS[f.name] ?? '');
@@ -144,8 +153,9 @@ export function ViabilitySection({
     e.preventDefault();
     setSaving(true);
     setError(null);
-    const body: Record<string, unknown> = { name: form.name.trim(), revenueMode: form.revenueMode, assumptions: form.assumptions.trim() || null };
-    for (const g of NUMBER_FIELDS) for (const f of g.fields) if (form[f.name] !== '') body[f.name] = Number(form[f.name]);
+    const refurb = form.refurbishment === 'true';
+    const body: Record<string, unknown> = { name: form.name.trim(), revenueMode: form.revenueMode, refurbishment: refurb, assumptions: form.assumptions.trim() || null };
+    for (const g of NUMBER_FIELDS) for (const f of g.fields) if (form[f.name] !== '' && (f.refurb === undefined || f.refurb === refurb)) body[f.name] = Number(form[f.name]);
     try {
       if (editing === 'new') await authedFetch(base, { method: 'POST', body });
       else await authedFetch(`${base}/${editing}`, { method: 'PATCH', body });
@@ -189,19 +199,38 @@ export function ViabilitySection({
           <input id="via-name" className={inputClass} value={form.name ?? ''} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </div>
         <div>
-          <p className={labelClass}>Revenue</p>
-          <div className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
-            {(['SALE', 'RENTAL'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setForm({ ...form, revenueMode: m })}
-                className={`flex-1 rounded-md px-3 py-1 text-xs font-medium ${form.revenueMode === m ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-100' : 'text-slate-500'}`}
-              >
-                {m === 'SALE' ? 'Develop to sell' : 'Develop to let'}
-              </button>
-            ))}
+          <p className={labelClass}>Development option</p>
+          <div className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800" role="group" aria-label="Development option">
+            {([
+              ['SALE', '', 'Develop to sell'],
+              ['RENTAL', '', 'Develop to let'],
+              [form.revenueMode, 'true', 'Refurbishment / revamp'],
+            ] as const).map(([m, r, label]) => {
+              const on = (form.refurbishment ?? '') === r && (r === 'true' || form.revenueMode === m);
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setForm({ ...form, revenueMode: m, refurbishment: r })}
+                  className={`flex-1 rounded-md px-3 py-1 text-xs font-medium ${on ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-100' : 'text-slate-500'}`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
+          {form.refurbishment === 'true' && (
+            <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+              <span>After the works:</span>
+              {(['SALE', 'RENTAL'] as const).map((m) => (
+                <label key={m} className="flex items-center gap-1">
+                  <input type="radio" name="via-after" checked={form.revenueMode === m} onChange={() => setForm({ ...form, revenueMode: m })} className="accent-emerald-700" />
+                  {m === 'SALE' ? 'sell' : 'let'}
+                </label>
+              ))}
+            </div>
+          )}
         </div>
       </div>
       {NUMBER_FIELDS.map((g) => (
@@ -209,11 +238,11 @@ export function ViabilitySection({
           <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">{g.group}</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {g.fields
-              .filter((f) => !f.mode || f.mode === form.revenueMode)
+              .filter((f) => (!f.mode || f.mode === form.revenueMode) && (!f.refurb || form.refurbishment === 'true'))
               .map((f) => (
                 <div key={f.name}>
                   <label className={labelClass} htmlFor={`via-${f.name}`}>
-                    {f.label}
+                    {form.refurbishment === 'true' && f.refurbLabel ? f.refurbLabel : f.label}
                   </label>
                   <input id={`via-${f.name}`} type="number" min={0} step="any" className={inputClass} value={form[f.name] ?? ''} onChange={(e) => setForm({ ...form, [f.name]: e.target.value })} />
                 </div>
@@ -275,7 +304,7 @@ export function ViabilitySection({
             <div key={s.id} className={`${cardClass} ${s.isPreferred ? 'ring-2 ring-emerald-500/60' : ''}`}>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{s.name}</h3>
-                <span className="text-xs text-slate-400">{s.revenueMode === 'SALE' ? 'Develop to sell' : 'Develop to let'}</span>
+                <span className="text-xs text-slate-400">{s.refurbishment ? `Refurbishment / revamp, then ${s.revenueMode === 'SALE' ? 'sell' : 'let'}` : s.revenueMode === 'SALE' ? 'Develop to sell' : 'Develop to let'}</span>
                 {s.isPreferred && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">
                     <Star size={10} /> Preferred
@@ -313,7 +342,8 @@ export function ViabilitySection({
                 <Kpi label="Cost per m²" value={formatMoney(s.result.costPerSqm, currency)} />
                 {s.result.yieldOnCostPct !== null && <Kpi label="Yield on cost" value={pct(s.result.yieldOnCostPct)} />}
                 {s.result.netOperatingIncome !== null && <Kpi label="Net operating income p.a." value={formatMoney(s.result.netOperatingIncome, currency)} />}
-                <Kpi label="Residual land value" value={formatMoney(s.result.residualLandValue, currency)} />
+                <Kpi label={s.refurbishment ? 'Most the existing building can be worth' : 'Residual land value'} value={formatMoney(s.result.residualLandValue, currency)} />
+                {s.refurbishment && s.result.valueUplift != null && <Kpi label="Value added by the works" value={formatMoney(s.result.valueUplift, currency)} />}
               </div>
               {s.assumptions && <p className="mt-3 whitespace-pre-line text-xs text-slate-500 dark:text-slate-400">Assumptions: {s.assumptions}</p>}
             </div>
