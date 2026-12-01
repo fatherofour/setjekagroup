@@ -20,6 +20,7 @@ import {
   type Currency,
   type ProjectType,
 } from '@/lib/projectMeta';
+import { PROJECT_STAGES, type ProjectStage } from '@/lib/projectStages';
 import { DateInput } from '@/components/ui/DateInput';
 
 const inputClass =
@@ -95,6 +96,9 @@ function NewProjectForm() {
   const [projectCode, setProjectCode] = useState('');
   const [projectCodeTouched, setProjectCodeTouched] = useState(false);
   const [name, setName] = useState('');
+  // A project already under way (e.g. Mövenpick, 1 Dec 2026) starts at its
+  // current stage; one from an approved opportunity always starts at Inception.
+  const [startStage, setStartStage] = useState<ProjectStage>('INCEPTION');
   const [description, setDescription] = useState('');
   const [client, setClient] = useState('');
   const [developer, setDeveloper] = useState('');
@@ -252,6 +256,7 @@ function NewProjectForm() {
         method: 'POST',
         body: {
           name: name.trim(),
+          stage: startStage,
           description: description.trim() || undefined,
           projectCode: projectCodeTouched ? projectCode.trim() || undefined : undefined,
           client: client.trim() || undefined,
@@ -315,7 +320,19 @@ function NewProjectForm() {
               />
               {approved && approved.length === 0 && <p className="mt-1 text-xs text-slate-500">No approved opportunities yet: type a name for a new project.</p>}
               {fromOpportunity === NEW_NAME ? (
-                <input id="page-project-name" aria-label="New project name" className={`${inputClass} mt-2`} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name the project" required />
+                <>
+                  <input id="page-project-name" aria-label="New project name" className={`${inputClass} mt-2`} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name the project" required />
+                  <label htmlFor="page-start-stage" className={`${labelClass} mt-3`}>Starting stage</label>
+                  <Select
+                    id="page-start-stage"
+                    aria-label="Starting stage"
+                    className={inputClass}
+                    value={startStage}
+                    onChange={(v) => setStartStage(v as ProjectStage)}
+                    options={PROJECT_STAGES.filter((st) => st.value !== 'INITIATION').map((st) => ({ value: st.value, label: `Stage ${st.number} · ${st.label}` }))}
+                  />
+                  <p className="mt-1 text-xs text-slate-500">For a project already under way, pick the stage it is at now. Earlier stages&apos; checklists are not asked for.</p>
+                </>
               ) : (
                 <p className="mt-1 text-xs text-slate-500">The project takes the approved opportunity&apos;s name, and the details below are filled in from it.</p>
               )}
