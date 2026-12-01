@@ -1,5 +1,6 @@
 'use client';
 
+import { isOperatorUser } from '@/lib/portal';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -42,7 +43,15 @@ export function Sidebar({ open }: { open: boolean }) {
 
   // Off a project: the company menu, with the project last opened first
   // under Projects so its screens stay one click away.
+  // An operator's login (29 Nov 2026) has its portal and notifications only:
+  // the API refuses everything else to it.
+  const operatorOnly = isOperatorUser(user);
   const companyNav = COMPANY_NAV.flatMap((entry): NavEntry[] => {
+    if (operatorOnly) {
+      if (!isNavGroup(entry)) return [];
+      const children = entry.children.filter((c) => c.audience === 'operator' || c.href === '/notifications');
+      return children.length ? [{ ...entry, children }] : [];
+    }
     if (!isNavGroup(entry)) return canSee(entry.audience, user) ? [entry] : [];
     if (entry.adminOnly && user?.role !== 'ADMIN') return [];
     if (!canSee(entry.audience, user)) return [];
@@ -169,7 +178,7 @@ export function Sidebar({ open }: { open: boolean }) {
       {projectId && (
         <div className={`shrink-0 space-y-1.5 px-3 pb-3 ${collapsed ? 'lg:hidden' : ''}`}>
           <Link href="/projects" className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-emerald-200 transition hover:bg-black/10">
-            <ChevronLeft size={14} /> All of Setjeka
+            <ChevronLeft size={14} /> All projects
           </Link>
           <div className="rounded-lg border border-emerald-700/60 bg-black/10 px-3 py-2">
             <p className="truncate text-sm font-semibold text-white" title={project?.name}>

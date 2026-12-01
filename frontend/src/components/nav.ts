@@ -57,7 +57,7 @@ import type { ProjectStage } from '@/lib/projectStages';
 // vendor = an external login tied to a client or a registered vendor. The
 // API enforces all of this itself - this only keeps menus from offering
 // screens that would just answer "forbidden".
-export type NavAudience = 'internal' | 'client' | 'vendor';
+export type NavAudience = 'internal' | 'client' | 'vendor' | 'operator';
 
 export interface NavLeaf {
   label: string;
@@ -98,6 +98,7 @@ export function canSee(audience: NavAudience | undefined, user: AuthUser | null)
   const internal = user?.role === 'ADMIN' || user?.accountType === 'INTERNAL';
   if (audience === 'internal') return internal;
   if (audience === 'client') return !internal && Boolean(user?.clientId);
+  if (audience === 'operator') return !internal && Boolean(user?.operator);
   return !internal && Boolean(user?.contractorId);
 }
 
@@ -125,6 +126,7 @@ export const COMPANY_NAV: NavEntry[] = [
       { label: 'My Projects', href: '/portal', icon: FolderKanban, audience: 'client' },
       { label: 'My Developments', href: '/portal/opportunities', icon: Lightbulb, audience: 'client' },
       { label: 'My RFQs', href: '/portal/rfqs', icon: FileSignature, audience: 'vendor' },
+      { label: 'Operator Portal', href: '/operator', icon: FolderKanban, audience: 'operator' },
     ],
   },
   {

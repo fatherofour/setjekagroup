@@ -58,6 +58,8 @@ export class AuthController {
       clientId: record.clientId,
       contractorId: record.contractorId,
       dateFormat: record.dateFormat,
+      // A hotel operator's login (29 Nov 2026) goes to the operator portal.
+      operator: await this.usersService.isOperator(record),
     };
   }
 

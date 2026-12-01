@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { isClientUser } from '@/lib/portal';
+import { isClientUser, isOperatorUser } from '@/lib/portal';
 import Link from 'next/link';
 import {
   FolderKanban,
@@ -83,7 +83,8 @@ export default function DashboardPage() {
   const router = useRouter();
   // Clients work in their own portal (mobile first), not the staff dashboard.
   useEffect(() => {
-    if (isClientUser(user)) router.replace('/portal');
+    if (isOperatorUser(user)) router.replace('/operator');
+    else if (isClientUser(user)) router.replace('/portal');
   }, [user, router]);
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [error, setError] = useState<string | null>(null);

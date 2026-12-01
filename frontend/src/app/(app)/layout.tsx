@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth-context';
 import { Sidebar } from '@/components/Sidebar';
 import { Header } from '@/components/Header';
 import { ChatWidget } from '@/components/ChatWidget';
+import { isOperatorUser } from '@/lib/portal';
 import { Guide } from '@/components/guide/Guide';
 import { SignoffReminder } from '@/components/signoff/SignoffReminder';
 
@@ -56,7 +57,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <Header onMenuClick={() => setSidebarOpen(true)} />
         <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto focus:outline-none bg-slate-50 px-4 pb-24 pt-6 dark:bg-slate-950 sm:px-8 sm:pb-28 sm:pt-8">{children}</main>
       </div>
-      <ChatWidget />
+      {!isOperatorUser(user) && <ChatWidget />}
       <SignoffReminder />
       <Suspense fallback={null}>
         <Guide />

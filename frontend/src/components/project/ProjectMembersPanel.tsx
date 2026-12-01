@@ -268,6 +268,11 @@ export function ProjectMembersPanel({ projectId, contractForm = null }: { projec
               />
               Invite as user (grants login access to this project) — needs an email above
             </label>
+            {role === 'OPERATOR' && (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                An operator&apos;s login opens only the operator portal: this project&apos;s stage, current drawings and the programme, planned against actual. No money, approvals or team contacts.
+              </p>
+            )}
           </div>
         )}
       </form>

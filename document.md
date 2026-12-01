@@ -4558,6 +4558,144 @@ The user: the project name should be a dropdown of the approved opportunities. P
   - Saving creates the project with the opportunity's name, at Inception, with the edited budget, developer, location and coordinates.
   - The opportunity is converted to that project, and the client's login joins as the client.
 
+### 2.66 Compliance never blocks (2026-12-01)
+
+Setjeka, at the 29 Nov 2026 review (item 16): "I just don't want those to be a hindrance for us to move the project forward ... good to have some of those things on file." Contractor compliance documents (registration, licence, tax, insurance, HSE, profile) are kept on file but never stop an RFQ, an appointment or progress.
+
+- **RFQ lists include unapproved firms.** The consultant RFQ list (`GET /consultants?discipline=`) lists every firm in the discipline whose registration is Draft, Submitted, Under review, More information required or Approved. Only firms Setjeka itself rejected, suspended or archived are left out. The project RFQ "invite a vendor" list leaves out archived firms only.
+- **Standing as a badge.** Each firm shows "Not yet approved" (unless approved) and "Docs n/m verified" (plus "k expired"), worked out at read time by `common/vendor-standing.ts` from the classification's required documents. The directory list (`GET /contractors`) carries the same `compliance` summary.
+- The Compliance tab says the documents are kept on file and never block.
+- **Checked (1 Dec, local, throwaway records): 7 of 7** (`e2e/golive-16-compliance.mjs`): a Draft firm with one unverified document is listed with its badge, and is invited to a project RFQ.
+
+### 2.67 The client's decisions lock; only Setjeka reopens them (2026-12-01)
+
+Setjeka, 29 Nov 2026 review (item 8): "once it's approved, basically the system locks it in. It's irreversible on their side, but on our side, we can make the change so that they can resubmit."
+
+- **Locked.** Every client decision endpoint already refused a decided record; the Stage 0 vision confirmation now does too (it could be confirmed again before).
+- **Reopen (Setjeka only).** `POST /approvals/reopen { subject, subjectId, reason }`, for any Setjeka staff account (internal or administrator); outside accounts get 403. A reason of at least 5 characters is required. What can be reopened, and the safety checks:
+  - Stage 1 documents (back to "with the client");
+  - stage moves: a rejected one goes back to pending; an approved one moves the project back to the earlier stage, but only if nothing has happened at a later stage since; one Setjeka advanced keeps the stage and only asks for the client's signature again;
+  - variations, unless a payment certificate has been issued on the contract since the approval;
+  - documents sent for approval, payment certificates (not once paid), the investment decision (the latest one, and not once the opportunity is at Approved or converted), and the vision confirmation;
+  - the concept approval (2.7x, item 18).
+- **On record.** The signed decision is never edited. A row in `ApprovalReopening` (migration `20261201100000_client_decision_lock`) keeps who reopened it, when, why and what it was; the audit log gets an entry (`metadata.kind = REOPENED`, with the reason).
+- **The client is told** in the app (`APPROVAL_REOPENED`, an approvals alert that can't be muted) and by email, with a link to decide again.
+- **On screen.** Under each decided item (Stage 1 documents, stage moves, variations, payment certificates, documents sent for approval, the investment decision, the vision): "Locked: the client's decision", with "Reopen for the client" and a reason box for Setjeka, and the reopening history. Outside parties see "Only Setjeka can reopen it".
+- **Not reopenable:** the certificate of completion (it can't be withdrawn, as before) and architects' register reviews (not the client's).
+- **Checked (1 Dec, local, throwaway records): 28 of 28** (`e2e/golive-08-reopen.mjs`): variation, stage move, vision and investment decision each locked, reopened by a Setjeka member with a reason, audited, notified, and decided again; the client can't reopen or see the history.
+
+### 2.68 Stage checklists are ticks; required or nice to have (2026-12-01)
+
+Setjeka, 29 Nov 2026 review (item 15): "It's not a sign off. So the sign off will be at the end of the entire stage ... You can just tick, tick, tick." And she will mark up the PROCSA agreement with "which ones are required, which ones are a nice to have".
+
+- **Ticks.** On the Stage 0 tracker (opportunity), the Stage 1 responsibilities (Inception) and the PROCSA tracker (Stages 2 to 6), an open item has **Tick** (one click, no note needed; "Tick with a note" stays on the PROCSA tracker). The item then reads "Ticked by <name>, <date>"; Untick/Undo removes a manual tick. Who and when were already stored (`OpportunityCheck`, `ResponsibilityCheck`).
+- **One sign-off at the end of the stage:** the client's investment decision (Stage 0) and the client's signature on each stage move (Stage 1 on), as before.
+- **Required / nice to have.** Every item shows a chip. Setjeka's staff click it to switch; it applies to every project (`ChecklistItemSetting`, migration `20261201110000_checklist_required`; `PUT /checklist-settings`, Setjeka staff only, audited with before and after).
+  - Defaults: on Stage 0, 0.4 (source land), E.1 (moved to Approved) and C.2 (the client's investment decision) are required, as they always held up conversion. Everything else is nice to have, so nothing new blocks until Setjeka marks it.
+  - A required Stage 0 item not done holds up Move to Inception. A required item of the project's current stage not done holds up requesting the stage move ("Tick the required items for this stage first: ...").
+- **Her marked-up PROCSA agreement** is still to come; it will be applied as data (rows of `ChecklistItemSetting`), with no code change.
+- **Checked (1 Dec, local, throwaway records): 17 of 17** (`e2e/golive-15-ticks.mjs`): defaults, the client refused, flag change audited, required item blocks Move to Inception until ticked, ticked by whom and when, a required Concept item blocks the stage move until ticked, then the client signs the move. The script restores the settings it changed.
+
+### 2.69 Finance: Setjeka's fees, invoices and statement (2026-12-01)
+
+Setjeka, 29 Nov 2026 review (item 6): "what I actually need for a project commercially is just ... fees ... we get paid 100,000 a month for six months ... I draw invoices manually ... we do it ourselves or ... upload ... once we've received payment is just a tick to say on this date, the payment was received for invoice number 23."
+
+- **Commercial is now shown as Finance** (the company menu group, the project menu group and the project tab). Every URL is unchanged (`?tab=commercial`, `?tab=commercial&ctab=...`), and the menu gains links, none removed (checked by diff: only labels changed and links were added).
+- **Fee schedule** (Finance › Setjeka's fees, `?tab=commercial&ctab=fees`): a fixed fee per month, per quarter or once, from and to a date, in the project's currency, with a VAT % (0 by default). Saving makes one instalment per period ("Fee for January 2027"...). Changing it redoes the instalments not yet invoiced and keeps invoiced ones. An instalment can also be added by hand (`POST .../fees/instalments`).
+- **Invoices.** "Raise invoice" on an instalment, or upload one made elsewhere (its own number, e.g. 23, is kept and shown; the amount entered is its total). Every invoice also takes the next number in one sequence across all projects (`INV-0001`...); the platform's own invoice is a PDF on the letterhead. An invoice is never deleted: an unpaid one can be cancelled with a reason; a paid one can't.
+- **Payment received.** "Payment received…" with the date (and an optional reference) ticks it paid; it can be undone. The invoice then reads "Payment received on DD/MM/YYYY".
+- **Statement:** invoiced, paid, outstanding (and, for Setjeka, still to invoice), on screen and as a PDF on the letterhead (`GET .../fees/statement.pdf`).
+- **Who sees it.** Setjeka's staff manage it. The project's client sees its invoices (not cancelled ones), the statement and the PDFs, in Finance › Setjeka's invoices and on its portal page (section "Setjeka's invoices"), and is notified of each new invoice. Contractors, consultants and the QS get 404.
+- **Notes & actions** on each invoice (`FEE_INVOICE`); only Setjeka and the client can open the thread.
+- **Audit:** the schedule's edits (field, before, after), each invoice, payment, undo and cancellation are in the audit log.
+- **Code:** `backend/src/fees`, `common/letter-pdf.ts` (a plain letterhead document, reused by the payment register and the lessons learned report). Migration `20261201120000_setjeka_fees` (`FeeSchedule`, `FeeInstalment`, `FeeInvoice`). The tables carry the project's id without a foreign key, to keep this change clear of the `Project` model while other work goes on there.
+- **The % fee on estimates** (2.62) stays and is 0 by default; Setjeka's fee question is answered (a fixed monthly fee), see confirm-with-setjeka.md.
+- **Checked (1 Dec, local, throwaway records): 24 of 24** (`e2e/golive-06-fees.mjs`): 100,000 a month January to June makes six instalments; invoices raised from them with 15% VAT and sequential numbers; one instalment invoiced once only; the PDF; an uploaded invoice keeps its number 23; payment received on 10/02/2027; the client can't mark paid or change the schedule; a paid invoice can't be cancelled; the statement (invoiced 280,000, paid 115,000, outstanding 165,000) and its PDF; the client sees its invoices but not the schedule; a contractor and the QS get 404; a note on an invoice the contractor can't read; the client is notified; changing the fee keeps invoiced months; the edit is audited with before and after.
+
+### 2.70 The contractor payment register (2026-12-01)
+
+Setjeka, 29 Nov 2026 review (item 7): "we also can have a similar register for the contractor because we sign off their payment certificates ... the quantity surveyor will sign off, and then we will also sign off ... this was how much the contractor's ... contractual value ... how much they actually get paid, if there are any variation orders."
+
+- **Finance › Contractor payments** (`?tab=commercial&ctab=payments`): one row per contract, with the contract value, approved variation orders, the revised value, certified to date, paid to date and what remains. Opening a row lists its variation orders and every monthly payment certificate: prepared by the QS (and when), certified by Setjeka (and when), approved or rejected by the client, paid on (with the reference), and the signed copies.
+- A register over what the QS module already keeps (contracts, variations with a contract, valuations and their certificates); nothing is entered here. The work stays in Contracts & valuations.
+- **PDF** on the letterhead: `GET /projects/:id/payment-register/pdf`.
+- **Who sees it:** Setjeka, the QS and the client see every contract; a contractor sees only its own firm's contract(s) (the 14 Nov rule), via `GET /projects/:id/payment-register`.
+- **Checked (1 Dec, local, throwaway records): 13 of 13** (`e2e/golive-07-payments.mjs`): two contracts, a variation order approved by the client raises the main contract to 1,050,000; one certificate paid (230,000) and one certified (180,000): paid to date 230,000, remaining 820,000, certified 410,000; the QS and Setjeka named on each certificate, with the payment date; the QS and the client see both contracts, the contractor only its own; the PDF. The certificates were inserted directly (the valuation steps themselves are covered by the QS module's checks).
+
+### 2.71 The PM ticks the QS's items on the QS's behalf (2026-12-01)
+
+Setjeka, 29 Nov 2026 review (item 10): "the project manager should still have access to the quantity surveyor's portal ... we can tick off some of these on their behalf ... As long as there's a back end system that records who actually ticked it."
+
+- Setjeka's staff already see every role's PROCSA items and could tick them. Now a tick made by someone who doesn't hold the role is recorded **on behalf of** the role's holders: "Ticked by Chinonso Madu on behalf of Uzoh Francis (Quantity Surveyor), 01/12/2026". With nobody in the role yet it reads "on behalf of the Quantity Surveyor".
+- Applies on Inception (Stage 1) and the PROCSA tracker (Stages 2 to 6), for every outside role (QS, architect, engineers). The DM's and PM's own items are Setjeka's and are never "on behalf". A role-holder ticking their own item is recorded as theirs.
+- `ResponsibilityCheck.onBehalfOf` (migration `20261201130000_ticked_on_behalf`); `common/on-behalf.ts`.
+- Stage 0 ticks (on the opportunity) are all the DM's and PM's, so nothing changes there.
+- **Checked (1 Dec, local, throwaway records):** part of `e2e/golive-10-09.mjs` (18 of 18 with item 9): the PM sees the QS's Concept items and ticks one, recorded on the QS's behalf with the QS's name; the QS's own tick and the PM's own item are not "on behalf"; Stage 1 QS 1.7 ticked by the PM is on the QS's behalf.
+
+### 2.72 The audit log shows what changed, and Setjeka can reverse an edit (2026-12-01)
+
+Item 9 of the 29 Nov 2026 review (Andrew, in the meeting: "when you click, you see what they edited and what line they changed. And if you want to ... reverse what they did, you can").
+
+- **Before and after.** Edits to tasks, issues, risks, RFIs, meetings, programme activities, variations, the project structure, team members, documents, purchase orders, RFQs, plant, inspections, NCRs, instructions, QS contracts and the project itself are read before and after (`audit-log/audit-edits.ts`, the global interceptor). The entry keeps each changed field with its value before and after (`metadata.kind = FIELD_EDIT`). Other screens that log their own entries now also keep detail: fee schedule edits, invoices and payments, checklist flags, reopened decisions, photo disputes.
+- **Administration › Audit log:** each entry reads as a sentence ("edited task: title, description") and opens to a Field / Before / After table, with dates DD/MM/YYYY.
+- **Reverse.** "Reverse this edit" puts the fields back. Setjeka's staff only (`POST /audit-log/:id/reverse`; `GET /audit-log/:id` for the detail). It is refused when the record has been changed again since (the fields no longer hold the edit's values), when it was already reversed, or when the record is gone. Workflow fields (status, stage, decisions, numbers, dates of submission) are never put back: undo those through their own step. A reversal is itself an entry, with its own before and after, pointing at the one it reversed, and the original shows "reversed".
+- **Limits.** Only entries recorded from 1 Dec 2026 have detail. A reversal writes the fields directly, so it doesn't repeat the side effects the original screen may have had (for example a notice sent when a task was assigned): see confirm-with-setjeka.md. Screens not in the list above still log the action, without the field detail.
+- **Checked (1 Dec, local, throwaway records):** part of `e2e/golive-10-09.mjs` (18 of 18): a task edit keeps title and description before and after; an outside party can't open or reverse it; Setjeka reverses it and the task is as it was; the reversal is audited and can't be done twice; the list marks it reversed; an edit changed again since can't be reversed; a status change is shown but not reversible.
+
+### 2.73 Setjeka's own site photos, and disputing an upload on the upload (2026-12-01)
+
+Setjeka, 29 Nov 2026 review (item 11): "the contractor can manage it themselves the way they want to on their side, but this one is for us ... maybe the contractor is saying they've completed works on 7th floor, but we know that they're only halfway there. We need to be able to go into our own pictures and not their pictures."
+
+- **Setjeka's photos kept apart.** A photo uploaded by Setjeka's staff is Setjeka's (marked "Setjeka" in the gallery). Site photos gain a "Whose photos" filter for Setjeka: everyone's, Setjeka's own, or the contractors' and others' uploads (`?source=setjeka|others`).
+- **Contractors and consultants no longer see Setjeka's own photos**, except one Setjeka has attached as evidence in a dispute about that party's own upload. The client still sees what Setjeka shares. See confirm-with-setjeka.md.
+- **Dispute on the upload.** In the photo viewer, on an outside party's upload, Setjeka has "Dispute this upload": what is disputed, and Setjeka's own photos picked as evidence. The uploader is notified (`PHOTO_DISPUTED`), sees the dispute and the evidence, and the photo shows "Disputed" in the gallery. Setjeka closes it with the outcome. The discussion happens in the photo's own notes & actions thread. Setjeka's own photos can't be disputed, and only Setjeka raises or closes a dispute.
+- `PhotoDispute` (migration `20261201140000_photo_disputes`), `site-photos/photo-disputes.*`.
+- **Checked (1 Dec, local, throwaway records): 16 of 16** (`e2e/golive-11-photos.mjs`): the contractor's and Setjeka's photos marked and filtered; the contractor doesn't see or open Setjeka's photos; a contractor can't raise a dispute and Setjeka's own photo can't be disputed; Setjeka disputes the upload with two of its photos; the contractor is told, reads it, and can open the evidence; the upload shows disputed; Setjeka closes it; the contractor answers in the photo's notes.
+
+### 2.74 The hotel operator and its portal (2026-12-01)
+
+From the App Review meeting with Setjeka (29 Nov 2026; minutes in
+`Minutes - App Review 29 Nov 2026.docx`). In hospitality the owner pays
+Setjeka (the client) and a separate operator runs the hotel (e.g.
+Mövenpick). The operator needs its own, minimal view.
+
+- **Role.** `ProjectMemberRole.OPERATOR` (migration
+  `20261201090000_operator_role`). Setjeka adds the operator on a project's
+  Team tab (role "Operator (runs the hotel or facility)", tick "Invite as
+  user"); the set-password link comes back as for any invite. The operator
+  has no rows on the role matrix, and the Permissions matrix screen leaves
+  the role out (it would have no effect).
+- **Portal.** `/operator` (the operator's projects: stage, planned vs actual
+  %, forecast finish, number of drawings) and `/operator/projects/:id`
+  (planned against actual for the whole programme and each activity, with
+  filters Now and next 2 weeks / Behind / Milestones / Everything; and the
+  current drawings, latest revision of each sheet on the register, opened
+  in a new tab). API: `GET /api/operator-portal/projects`,
+  `/projects/:id`, `/projects/:id/drawings/:documentId/file`
+  (`backend/src/portal/operator-portal.*`).
+- **Planned vs actual.** Planned dates come from the latest programme
+  baseline; with no baseline the current dates stand in. "Planned by
+  today" is the share of each activity's planned span already elapsed;
+  the project figure is weighted by duration over tasks. An activity is
+  Behind when 10+ points under plan or forecast to finish after its
+  planned end; Ahead when 10+ points over.
+- **Never shown:** money (value, budget, fees, certificates), approvals,
+  team contact details (only the Setjeka project manager's name), notes,
+  photos, documents other than drawings.
+- **The fence.** `OperatorFenceInterceptor` (global): a login whose only
+  part on any project is OPERATOR, with no client or firm portal, may call
+  only `/api/auth/*`, `/api/operator-portal/*` and `/api/notifications*`;
+  any outside login whose only part on a project is OPERATOR can't open
+  `/api/projects/:id/...` for it. Internal staff and admins are never
+  affected. The menu shows such a login only Notifications and Operator
+  Portal, with no project picker, search or assistant; signing in lands on
+  `/operator`. `/auth/login` and `/auth/me` return `operator: true`.
+- Also: the sidebar's back link inside a project reads "All projects"
+  (was "All of Setjeka"; Setjeka is also the owner's name).
+- Tested: `e2e/operator-portal.mjs`, 34/34 (portal content, no money,
+  drawing download, 10 refused routes, staff unaffected, phone and desktop
+  screens).
+
 ## 3. Frontend (Next.js)
 
 ### 3.1 App shell
@@ -4819,96 +4957,3 @@ setup and redeploy steps: `deploy/README.md`. Summary:
   just `git pull && docker compose -f docker-compose.prod.yml up -d
   --build` on the VPS, no tar-over-SSH workaround needed.
 
-### 2.66 Compliance never blocks (2026-12-01)
-
-Setjeka, at the 29 Nov 2026 review (item 16): "I just don't want those to be a hindrance for us to move the project forward ... good to have some of those things on file." Contractor compliance documents (registration, licence, tax, insurance, HSE, profile) are kept on file but never stop an RFQ, an appointment or progress.
-
-- **RFQ lists include unapproved firms.** The consultant RFQ list (`GET /consultants?discipline=`) lists every firm in the discipline whose registration is Draft, Submitted, Under review, More information required or Approved. Only firms Setjeka itself rejected, suspended or archived are left out. The project RFQ "invite a vendor" list leaves out archived firms only.
-- **Standing as a badge.** Each firm shows "Not yet approved" (unless approved) and "Docs n/m verified" (plus "k expired"), worked out at read time by `common/vendor-standing.ts` from the classification's required documents. The directory list (`GET /contractors`) carries the same `compliance` summary.
-- The Compliance tab says the documents are kept on file and never block.
-- **Checked (1 Dec, local, throwaway records): 7 of 7** (`e2e/golive-16-compliance.mjs`): a Draft firm with one unverified document is listed with its badge, and is invited to a project RFQ.
-
-### 2.67 The client's decisions lock; only Setjeka reopens them (2026-12-01)
-
-Setjeka, 29 Nov 2026 review (item 8): "once it's approved, basically the system locks it in. It's irreversible on their side, but on our side, we can make the change so that they can resubmit."
-
-- **Locked.** Every client decision endpoint already refused a decided record; the Stage 0 vision confirmation now does too (it could be confirmed again before).
-- **Reopen (Setjeka only).** `POST /approvals/reopen { subject, subjectId, reason }`, for any Setjeka staff account (internal or administrator); outside accounts get 403. A reason of at least 5 characters is required. What can be reopened, and the safety checks:
-  - Stage 1 documents (back to "with the client");
-  - stage moves: a rejected one goes back to pending; an approved one moves the project back to the earlier stage, but only if nothing has happened at a later stage since; one Setjeka advanced keeps the stage and only asks for the client's signature again;
-  - variations, unless a payment certificate has been issued on the contract since the approval;
-  - documents sent for approval, payment certificates (not once paid), the investment decision (the latest one, and not once the opportunity is at Approved or converted), and the vision confirmation;
-  - the concept approval (2.7x, item 18).
-- **On record.** The signed decision is never edited. A row in `ApprovalReopening` (migration `20261201100000_client_decision_lock`) keeps who reopened it, when, why and what it was; the audit log gets an entry (`metadata.kind = REOPENED`, with the reason).
-- **The client is told** in the app (`APPROVAL_REOPENED`, an approvals alert that can't be muted) and by email, with a link to decide again.
-- **On screen.** Under each decided item (Stage 1 documents, stage moves, variations, payment certificates, documents sent for approval, the investment decision, the vision): "Locked: the client's decision", with "Reopen for the client" and a reason box for Setjeka, and the reopening history. Outside parties see "Only Setjeka can reopen it".
-- **Not reopenable:** the certificate of completion (it can't be withdrawn, as before) and architects' register reviews (not the client's).
-- **Checked (1 Dec, local, throwaway records): 28 of 28** (`e2e/golive-08-reopen.mjs`): variation, stage move, vision and investment decision each locked, reopened by a Setjeka member with a reason, audited, notified, and decided again; the client can't reopen or see the history.
-
-### 2.68 Stage checklists are ticks; required or nice to have (2026-12-01)
-
-Setjeka, 29 Nov 2026 review (item 15): "It's not a sign off. So the sign off will be at the end of the entire stage ... You can just tick, tick, tick." And she will mark up the PROCSA agreement with "which ones are required, which ones are a nice to have".
-
-- **Ticks.** On the Stage 0 tracker (opportunity), the Stage 1 responsibilities (Inception) and the PROCSA tracker (Stages 2 to 6), an open item has **Tick** (one click, no note needed; "Tick with a note" stays on the PROCSA tracker). The item then reads "Ticked by <name>, <date>"; Untick/Undo removes a manual tick. Who and when were already stored (`OpportunityCheck`, `ResponsibilityCheck`).
-- **One sign-off at the end of the stage:** the client's investment decision (Stage 0) and the client's signature on each stage move (Stage 1 on), as before.
-- **Required / nice to have.** Every item shows a chip. Setjeka's staff click it to switch; it applies to every project (`ChecklistItemSetting`, migration `20261201110000_checklist_required`; `PUT /checklist-settings`, Setjeka staff only, audited with before and after).
-  - Defaults: on Stage 0, 0.4 (source land), E.1 (moved to Approved) and C.2 (the client's investment decision) are required, as they always held up conversion. Everything else is nice to have, so nothing new blocks until Setjeka marks it.
-  - A required Stage 0 item not done holds up Move to Inception. A required item of the project's current stage not done holds up requesting the stage move ("Tick the required items for this stage first: ...").
-- **Her marked-up PROCSA agreement** is still to come; it will be applied as data (rows of `ChecklistItemSetting`), with no code change.
-- **Checked (1 Dec, local, throwaway records): 17 of 17** (`e2e/golive-15-ticks.mjs`): defaults, the client refused, flag change audited, required item blocks Move to Inception until ticked, ticked by whom and when, a required Concept item blocks the stage move until ticked, then the client signs the move. The script restores the settings it changed.
-
-### 2.69 Finance: Setjeka's fees, invoices and statement (2026-12-01)
-
-Setjeka, 29 Nov 2026 review (item 6): "what I actually need for a project commercially is just ... fees ... we get paid 100,000 a month for six months ... I draw invoices manually ... we do it ourselves or ... upload ... once we've received payment is just a tick to say on this date, the payment was received for invoice number 23."
-
-- **Commercial is now shown as Finance** (the company menu group, the project menu group and the project tab). Every URL is unchanged (`?tab=commercial`, `?tab=commercial&ctab=...`), and the menu gains links, none removed (checked by diff: only labels changed and links were added).
-- **Fee schedule** (Finance › Setjeka's fees, `?tab=commercial&ctab=fees`): a fixed fee per month, per quarter or once, from and to a date, in the project's currency, with a VAT % (0 by default). Saving makes one instalment per period ("Fee for January 2027"...). Changing it redoes the instalments not yet invoiced and keeps invoiced ones. An instalment can also be added by hand (`POST .../fees/instalments`).
-- **Invoices.** "Raise invoice" on an instalment, or upload one made elsewhere (its own number, e.g. 23, is kept and shown; the amount entered is its total). Every invoice also takes the next number in one sequence across all projects (`INV-0001`...); the platform's own invoice is a PDF on the letterhead. An invoice is never deleted: an unpaid one can be cancelled with a reason; a paid one can't.
-- **Payment received.** "Payment received…" with the date (and an optional reference) ticks it paid; it can be undone. The invoice then reads "Payment received on DD/MM/YYYY".
-- **Statement:** invoiced, paid, outstanding (and, for Setjeka, still to invoice), on screen and as a PDF on the letterhead (`GET .../fees/statement.pdf`).
-- **Who sees it.** Setjeka's staff manage it. The project's client sees its invoices (not cancelled ones), the statement and the PDFs, in Finance › Setjeka's invoices and on its portal page (section "Setjeka's invoices"), and is notified of each new invoice. Contractors, consultants and the QS get 404.
-- **Notes & actions** on each invoice (`FEE_INVOICE`); only Setjeka and the client can open the thread.
-- **Audit:** the schedule's edits (field, before, after), each invoice, payment, undo and cancellation are in the audit log.
-- **Code:** `backend/src/fees`, `common/letter-pdf.ts` (a plain letterhead document, reused by the payment register and the lessons learned report). Migration `20261201120000_setjeka_fees` (`FeeSchedule`, `FeeInstalment`, `FeeInvoice`). The tables carry the project's id without a foreign key, to keep this change clear of the `Project` model while other work goes on there.
-- **The % fee on estimates** (2.62) stays and is 0 by default; Setjeka's fee question is answered (a fixed monthly fee), see confirm-with-setjeka.md.
-- **Checked (1 Dec, local, throwaway records): 24 of 24** (`e2e/golive-06-fees.mjs`): 100,000 a month January to June makes six instalments; invoices raised from them with 15% VAT and sequential numbers; one instalment invoiced once only; the PDF; an uploaded invoice keeps its number 23; payment received on 10/02/2027; the client can't mark paid or change the schedule; a paid invoice can't be cancelled; the statement (invoiced 280,000, paid 115,000, outstanding 165,000) and its PDF; the client sees its invoices but not the schedule; a contractor and the QS get 404; a note on an invoice the contractor can't read; the client is notified; changing the fee keeps invoiced months; the edit is audited with before and after.
-
-### 2.70 The contractor payment register (2026-12-01)
-
-Setjeka, 29 Nov 2026 review (item 7): "we also can have a similar register for the contractor because we sign off their payment certificates ... the quantity surveyor will sign off, and then we will also sign off ... this was how much the contractor's ... contractual value ... how much they actually get paid, if there are any variation orders."
-
-- **Finance › Contractor payments** (`?tab=commercial&ctab=payments`): one row per contract, with the contract value, approved variation orders, the revised value, certified to date, paid to date and what remains. Opening a row lists its variation orders and every monthly payment certificate: prepared by the QS (and when), certified by Setjeka (and when), approved or rejected by the client, paid on (with the reference), and the signed copies.
-- A register over what the QS module already keeps (contracts, variations with a contract, valuations and their certificates); nothing is entered here. The work stays in Contracts & valuations.
-- **PDF** on the letterhead: `GET /projects/:id/payment-register/pdf`.
-- **Who sees it:** Setjeka, the QS and the client see every contract; a contractor sees only its own firm's contract(s) (the 14 Nov rule), via `GET /projects/:id/payment-register`.
-- **Checked (1 Dec, local, throwaway records): 13 of 13** (`e2e/golive-07-payments.mjs`): two contracts, a variation order approved by the client raises the main contract to 1,050,000; one certificate paid (230,000) and one certified (180,000): paid to date 230,000, remaining 820,000, certified 410,000; the QS and Setjeka named on each certificate, with the payment date; the QS and the client see both contracts, the contractor only its own; the PDF. The certificates were inserted directly (the valuation steps themselves are covered by the QS module's checks).
-
-### 2.71 The PM ticks the QS's items on the QS's behalf (2026-12-01)
-
-Setjeka, 29 Nov 2026 review (item 10): "the project manager should still have access to the quantity surveyor's portal ... we can tick off some of these on their behalf ... As long as there's a back end system that records who actually ticked it."
-
-- Setjeka's staff already see every role's PROCSA items and could tick them. Now a tick made by someone who doesn't hold the role is recorded **on behalf of** the role's holders: "Ticked by Chinonso Madu on behalf of Uzoh Francis (Quantity Surveyor), 01/12/2026". With nobody in the role yet it reads "on behalf of the Quantity Surveyor".
-- Applies on Inception (Stage 1) and the PROCSA tracker (Stages 2 to 6), for every outside role (QS, architect, engineers). The DM's and PM's own items are Setjeka's and are never "on behalf". A role-holder ticking their own item is recorded as theirs.
-- `ResponsibilityCheck.onBehalfOf` (migration `20261201130000_ticked_on_behalf`); `common/on-behalf.ts`.
-- Stage 0 ticks (on the opportunity) are all the DM's and PM's, so nothing changes there.
-- **Checked (1 Dec, local, throwaway records):** part of `e2e/golive-10-09.mjs` (18 of 18 with item 9): the PM sees the QS's Concept items and ticks one, recorded on the QS's behalf with the QS's name; the QS's own tick and the PM's own item are not "on behalf"; Stage 1 QS 1.7 ticked by the PM is on the QS's behalf.
-
-### 2.72 The audit log shows what changed, and Setjeka can reverse an edit (2026-12-01)
-
-Item 9 of the 29 Nov 2026 review (Andrew, in the meeting: "when you click, you see what they edited and what line they changed. And if you want to ... reverse what they did, you can").
-
-- **Before and after.** Edits to tasks, issues, risks, RFIs, meetings, programme activities, variations, the project structure, team members, documents, purchase orders, RFQs, plant, inspections, NCRs, instructions, QS contracts and the project itself are read before and after (`audit-log/audit-edits.ts`, the global interceptor). The entry keeps each changed field with its value before and after (`metadata.kind = FIELD_EDIT`). Other screens that log their own entries now also keep detail: fee schedule edits, invoices and payments, checklist flags, reopened decisions, photo disputes.
-- **Administration › Audit log:** each entry reads as a sentence ("edited task: title, description") and opens to a Field / Before / After table, with dates DD/MM/YYYY.
-- **Reverse.** "Reverse this edit" puts the fields back. Setjeka's staff only (`POST /audit-log/:id/reverse`; `GET /audit-log/:id` for the detail). It is refused when the record has been changed again since (the fields no longer hold the edit's values), when it was already reversed, or when the record is gone. Workflow fields (status, stage, decisions, numbers, dates of submission) are never put back: undo those through their own step. A reversal is itself an entry, with its own before and after, pointing at the one it reversed, and the original shows "reversed".
-- **Limits.** Only entries recorded from 1 Dec 2026 have detail. A reversal writes the fields directly, so it doesn't repeat the side effects the original screen may have had (for example a notice sent when a task was assigned): see confirm-with-setjeka.md. Screens not in the list above still log the action, without the field detail.
-- **Checked (1 Dec, local, throwaway records):** part of `e2e/golive-10-09.mjs` (18 of 18): a task edit keeps title and description before and after; an outside party can't open or reverse it; Setjeka reverses it and the task is as it was; the reversal is audited and can't be done twice; the list marks it reversed; an edit changed again since can't be reversed; a status change is shown but not reversible.
-
-### 2.73 Setjeka's own site photos, and disputing an upload on the upload (2026-12-01)
-
-Setjeka, 29 Nov 2026 review (item 11): "the contractor can manage it themselves the way they want to on their side, but this one is for us ... maybe the contractor is saying they've completed works on 7th floor, but we know that they're only halfway there. We need to be able to go into our own pictures and not their pictures."
-
-- **Setjeka's photos kept apart.** A photo uploaded by Setjeka's staff is Setjeka's (marked "Setjeka" in the gallery). Site photos gain a "Whose photos" filter for Setjeka: everyone's, Setjeka's own, or the contractors' and others' uploads (`?source=setjeka|others`).
-- **Contractors and consultants no longer see Setjeka's own photos**, except one Setjeka has attached as evidence in a dispute about that party's own upload. The client still sees what Setjeka shares. See confirm-with-setjeka.md.
-- **Dispute on the upload.** In the photo viewer, on an outside party's upload, Setjeka has "Dispute this upload": what is disputed, and Setjeka's own photos picked as evidence. The uploader is notified (`PHOTO_DISPUTED`), sees the dispute and the evidence, and the photo shows "Disputed" in the gallery. Setjeka closes it with the outcome. The discussion happens in the photo's own notes & actions thread. Setjeka's own photos can't be disputed, and only Setjeka raises or closes a dispute.
-- `PhotoDispute` (migration `20261201140000_photo_disputes`), `site-photos/photo-disputes.*`.
-- **Checked (1 Dec, local, throwaway records): 16 of 16** (`e2e/golive-11-photos.mjs`): the contractor's and Setjeka's photos marked and filtered; the contractor doesn't see or open Setjeka's photos; a contractor can't raise a dispute and Setjeka's own photo can't be disputed; Setjeka disputes the upload with two of its photos; the contractor is told, reads it, and can open the evidence; the upload shows disputed; Setjeka closes it; the contractor answers in the photo's notes.

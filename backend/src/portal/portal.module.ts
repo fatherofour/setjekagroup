@@ -9,10 +9,12 @@ import { CommercialModule } from '../commercial/commercial.module.js';
 import { OpportunitiesModule } from '../opportunities/opportunities.module.js';
 import { SignoffModule } from '../signoff/signoff.module.js';
 import { ClientPortalController, VendorPortalController } from './portal-views.controller.js';
+import { OperatorPortalController } from './operator-portal.controller.js';
+import { OperatorPortalService } from './operator-portal.service.js';
 
 @Module({
   imports: [UsersModule, AuthModule, CommercialModule, OpportunitiesModule, SignoffModule],
-  controllers: [PortalAccessController, ClientPortalController, VendorPortalController],
-  providers: [PortalAccessService, PortalViewsService, ClientProjectsService],
+  controllers: [PortalAccessController, ClientPortalController, VendorPortalController, OperatorPortalController],
+  providers: [PortalAccessService, PortalViewsService, ClientProjectsService, OperatorPortalService],
 })
 export class PortalModule {}
