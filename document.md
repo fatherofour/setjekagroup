@@ -4696,6 +4696,28 @@ Mövenpick). The operator needs its own, minimal view.
   drawing download, 10 refused routes, staff unaffected, phone and desktop
   screens).
 
+### 2.75 Invitations by email, and the link to copy (2026-12-01)
+
+Item 12 of the 29 Nov 2026 review (Andrew: "once you grant this client access, you can send them this link ... to their e-mail ... I need to still show you this so that I can copy and give ... on their WhatsApp").
+
+- **Granting portal access** (a client's or a contractor's), resending it, inviting someone to a project team, and Administration invitations now email the set-password link when an SMTP server is set up (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`). The link is always shown too, to copy and share. The screen says which: "Emailed to …", "Email isn't set up on the platform yet, so copy this link…", or "The email could not be sent…" (`emailed: sent | not-configured | failed` in the reply).
+- **An invitation's link now works for 7 days** (it was 1 hour), because people open them when they get round to it. A forgotten-password link still lasts 1 hour, and is now emailed too when SMTP is set up.
+- `AuthService.invite()`; `MailService.send()` now says what happened. The operator portal's grant (main's operator work) can call `AuthService.invite()` the same way; it was not changed here.
+- **No SMTP details yet** (confirm-with-setjeka.md 3.6), so on the server the emails are written to its log and the link is shared by hand.
+- **Checked (1 Dec, local, throwaway records):** `e2e/golive-12-invites.mjs`, **7 of 7** without SMTP (status "not-configured", link returned, resend, the client sets a password and signs in) and **8 of 8** with the backend pointed at a local SMTP sink (`e2e/golive-smtp-sink.mjs`): the email reached the mail server with the link.
+
+### 2.76 The client approves the concept design (2026-12-01)
+
+Item 18 of the 29 Nov 2026 review (Andrew: "sometimes you have to have the client to approve a concept before you can go ahead and then start doing the design").
+
+- **Overview › Concept design approval** (at Inception or Concept): Setjeka describes the concept and picks the concept drawings from the project's documents (they are shared with the client), and sends it. The client is notified and emailed.
+- **The client decides and signs** on its portal page ("Concept design approval", `#concept`): Approved, Approved with comments, Rejected or Rejected with comments, signed like the investment decision (typed name and signature). The signed certificate is filed under Documents › Sign-offs and certificates › Concept design. Setjeka's team is told.
+- **Before design proceeds:** a request to move from Concept to Design is refused until the latest concept approval is the client's approval. After a rejection Setjeka sends a revised concept.
+- **Locked once decided** (item 8); Setjeka can reopen it while the project is still at Concept. Setjeka can withdraw one still with the client.
+- `ConceptApproval` and `ApprovalSubject.CONCEPT_APPROVAL` (migration `20261201150000_concept_approval`), `backend/src/concept-approvals`, `components/signoff/ConceptApprovalPanel.tsx`.
+- The go-live checks for items 8 and 15 now move a project from Design to Documentation, since Concept to Design waits on this.
+- **Checked (1 Dec, local, throwaway records): 15 of 15** (`e2e/golive-18-concept.mjs`): Concept to Design refused without it; only Setjeka sends it and only the client signs it; "with comments" needs comments; a rejection is signed and locked and still holds up Design; a revised concept approved with comments, its signed record kept and opened by the client; Setjeka reopens it and the client signs again; then the move to Design goes to the client.
+
 ## 3. Frontend (Next.js)
 
 ### 3.1 App shell
