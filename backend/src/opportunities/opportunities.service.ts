@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { computeViability } from '../inception/viability.js';
 import { evaluateStage0, isValidStage0Item } from './stage0.js';
+import { loadChecklistFlags, type ChecklistFlags } from '../common/checklist-flags.js';
 import { markMilestone } from './milestones.js';
 import { SignoffService } from '../signoff/signoff.service.js';
 import { OUTCOME_LABEL } from '../signoff/dto/decision.dto.js';
@@ -40,7 +41,7 @@ type Loaded = NonNullable<Awaited<ReturnType<OpportunitiesService['load']>>>;
 
 /** PROCSA Stage 0 for every role (see stage0.ts), computed from what's on
  * the opportunity. Replaces the earlier five-item checklist. */
-function readiness(o: Loaded) {
+function readiness(o: Loaded, flags?: ChecklistFlags) {
   const site = o.sites.find((s) => s.status === 'SELECTED') ?? null;
   const bc = o.businessCases[0];
   const result = bc ? computeViability(bc) : null;
@@ -60,6 +61,7 @@ function readiness(o: Loaded) {
     // The latest decision only: a later one replaces an earlier answer.
     clientDecision: o.decisions[0]?.status === 'APPROVED' && o.decisions[0].decidedAt ? { at: o.decisions[0].decidedAt, by: o.decisions[0].decidedBy?.fullName ?? 'the client' } : null,
     checks: o.checks,
+    flags,
   });
 }
 
@@ -77,13 +79,14 @@ export class OpportunitiesService {
 
   async findAll() {
     const rows = await this.prisma.opportunity.findMany({ include: OPPORTUNITY_INCLUDE, orderBy: { createdAt: 'desc' } });
-    return rows.map((o) => ({ ...o, readiness: readiness(o) }));
+    const flags = await loadChecklistFlags(this.prisma);
+    return rows.map((o) => ({ ...o, readiness: readiness(o, flags) }));
   }
 
   async findOne(id: string) {
     const opportunity = await this.load(id);
     if (!opportunity) throw new NotFoundException('Opportunity not found');
-    return { ...opportunity, readiness: readiness(opportunity) };
+    return { ...opportunity, readiness: readiness(opportunity, await loadChecklistFlags(this.prisma)) };
   }
 
   private async assertClientExists(clientId: string | null | undefined) {

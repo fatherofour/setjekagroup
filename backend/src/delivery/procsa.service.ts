@@ -1,4 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { isRequired, loadChecklistFlags } from '../common/checklist-flags.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { InceptionService } from '../inception/inception.service.js';
@@ -386,6 +387,8 @@ export interface TrackerItem {
   code: string;
   text: string;
   done: boolean;
+  /** Setjeka's required / nice-to-have setting (item 15). */
+  required?: boolean;
   source: 'auto' | 'manual' | null;
   evidence: string | null;
   tickedBy?: string;
@@ -423,6 +426,7 @@ export class ProcsaService {
     const roleKeys = DELIVERY_STAGES[0].roles.map((r) => r.key);
     const memberRolesOf = (key: string): ProjectMemberRole[] => DELIVERY_STAGES.flatMap((s) => s.roles).find((r) => r.key === key)?.memberRoles ?? [];
     const visible = (key: string) => me.internal || memberRolesOf(key).some((r) => me.roles.includes(r));
+    const flags = await loadChecklistFlags(this.prisma);
     const [facts, checks, members, stage1, opportunity] = await Promise.all([
       loadFacts(this.prisma, projectId),
       this.prisma.responsibilityCheck.findMany({ where: { projectId, stage: { not: 'INCEPTION' } }, include: { doneBy: { select: { fullName: true } } } }),
@@ -449,7 +453,7 @@ export class ProcsaService {
         opportunityName: opportunity.name,
         roles: o.readiness.roles
           .filter((r) => r.key === 'DEVELOPMENT_MANAGER' && (visible('DEVELOPMENT_MANAGER') || visible('PROJECT_MANAGER')))
-          .map((r) => ({ key: r.key, label: r.label, items: r.items.map((i) => ({ code: i.code, text: i.text, done: i.done, source: i.source, evidence: i.evidence, manualCheck: i.manualCheck })) })),
+          .map((r) => ({ key: r.key, label: r.label, items: r.items.map((i) => ({ code: i.code, text: i.text, done: i.done, required: i.required, source: i.source, evidence: i.evidence, manualCheck: i.manualCheck })) })),
       };
     }
 
@@ -459,7 +463,7 @@ export class ProcsaService {
         key: r.key,
         label: r.key === 'PROJECT_MANAGER' && pmTitle !== 'Project Manager' ? `${pmTitle} (PROCSA Project Manager)` : r.label,
         people: people(r.key),
-        items: r.items.map((i) => ({ code: i.code, text: i.text, done: i.done, source: i.source, evidence: i.evidence, manualCheck: i.manualCheck, go: { tab: 'inception', label: 'Inception (Stage 1)' } })),
+        items: r.items.map((i) => ({ code: i.code, text: i.text, done: i.done, required: i.required, source: i.source, evidence: i.evidence, manualCheck: i.manualCheck, go: { tab: 'inception', label: 'Inception (Stage 1)' } })),
       }));
 
     const later = DELIVERY_STAGES.map((s) => ({
@@ -478,6 +482,7 @@ export class ProcsaService {
             code: item.code,
             text: item.text,
             done: Boolean(auto) || Boolean(manual),
+            required: isRequired(flags, s.stage, role.key, item.code),
             source: auto ? 'auto' : manual ? 'manual' : null,
             evidence: auto,
             tickedBy: item.tickedBy,
@@ -513,6 +518,14 @@ export class ProcsaService {
 
     const all = stages.flatMap((s) => s.roles.flatMap((r) => r.items as TrackerItem[]));
     return { projectStage: project.stage, ...summarise(all), stages };
+  }
+
+  /** The required checklist items of a stage not yet ticked (item 15, 29
+   * Nov 2026): what holds up a request to move the project on. */
+  async requiredOutstanding(projectId: string, userId: string, stage: ProjectStage) {
+    const t = await this.tracker(projectId, userId);
+    const s = t.stages.find((x) => x.stage === stage);
+    return (s?.roles ?? []).flatMap((r) => (r.items as TrackerItem[]).filter((i) => i.required && !i.done).map((i) => `${r.label} ${i.code} ${i.text}`));
   }
 
   /** Sign an item off by hand (done off the platform), or undo that.

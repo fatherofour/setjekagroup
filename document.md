@@ -4844,3 +4844,15 @@ Setjeka, 29 Nov 2026 review (item 8): "once it's approved, basically the system 
 - **On screen.** Under each decided item (Stage 1 documents, stage moves, variations, payment certificates, documents sent for approval, the investment decision, the vision): "Locked: the client's decision", with "Reopen for the client" and a reason box for Setjeka, and the reopening history. Outside parties see "Only Setjeka can reopen it".
 - **Not reopenable:** the certificate of completion (it can't be withdrawn, as before) and architects' register reviews (not the client's).
 - **Checked (1 Dec, local, throwaway records): 28 of 28** (`e2e/golive-08-reopen.mjs`): variation, stage move, vision and investment decision each locked, reopened by a Setjeka member with a reason, audited, notified, and decided again; the client can't reopen or see the history.
+
+### 2.68 Stage checklists are ticks; required or nice to have (2026-12-01)
+
+Setjeka, 29 Nov 2026 review (item 15): "It's not a sign off. So the sign off will be at the end of the entire stage ... You can just tick, tick, tick." And she will mark up the PROCSA agreement with "which ones are required, which ones are a nice to have".
+
+- **Ticks.** On the Stage 0 tracker (opportunity), the Stage 1 responsibilities (Inception) and the PROCSA tracker (Stages 2 to 6), an open item has **Tick** (one click, no note needed; "Tick with a note" stays on the PROCSA tracker). The item then reads "Ticked by <name>, <date>"; Untick/Undo removes a manual tick. Who and when were already stored (`OpportunityCheck`, `ResponsibilityCheck`).
+- **One sign-off at the end of the stage:** the client's investment decision (Stage 0) and the client's signature on each stage move (Stage 1 on), as before.
+- **Required / nice to have.** Every item shows a chip. Setjeka's staff click it to switch; it applies to every project (`ChecklistItemSetting`, migration `20261201110000_checklist_required`; `PUT /checklist-settings`, Setjeka staff only, audited with before and after).
+  - Defaults: on Stage 0, 0.4 (source land), E.1 (moved to Approved) and C.2 (the client's investment decision) are required, as they always held up conversion. Everything else is nice to have, so nothing new blocks until Setjeka marks it.
+  - A required Stage 0 item not done holds up Move to Inception. A required item of the project's current stage not done holds up requesting the stage move ("Tick the required items for this stage first: ...").
+- **Her marked-up PROCSA agreement** is still to come; it will be applied as data (rows of `ChecklistItemSetting`), with no code change.
+- **Checked (1 Dec, local, throwaway records): 17 of 17** (`e2e/golive-15-ticks.mjs`): defaults, the client refused, flag change audited, required item blocks Move to Inception until ticked, ticked by whom and when, a required Concept item blocks the stage move until ticked, then the client signs the move. The script restores the settings it changed.

@@ -6,6 +6,7 @@ import { ArrowRight, CheckCircle2, Circle, ExternalLink, Undo2 } from 'lucide-re
 import { useAuth } from '@/lib/auth-context';
 import { ApiError } from '@/lib/api-client';
 import { formatDate } from '@/lib/dates';
+import { RequiredFlag } from '@/components/common/RequiredFlag';
 
 interface Item {
   code: string;
@@ -13,6 +14,7 @@ interface Item {
   done: boolean;
   source: 'auto' | 'manual' | null;
   evidence: string | null;
+  required?: boolean;
   tickedBy?: string;
   manualCheck: { doneBy: string; doneAt: string; note: string | null } | null;
   go?: { tab: string; register?: string; label: string };
@@ -95,7 +97,7 @@ export function ProcsaTracker({ projectId, onGoTo }: { projectId: string; onGoTo
           <div>
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">PROCSA responsibilities · {heading}</h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Every item from the PROCSA Responsibility Matrix, Stage 0 to close-out. Items tick themselves from what&apos;s on the platform; anything done elsewhere can be signed off with a note.
+              Every item from the PROCSA Responsibility Matrix, Stage 0 to close-out. Items tick themselves from what&apos;s on the platform; tick anything done elsewhere. Items are ticks: each stage is signed off once, at the end, when the client signs the stage move. Items marked Required must be ticked before the move can be requested.
             </p>
           </div>
           <p className="text-right">
@@ -158,13 +160,13 @@ export function ProcsaTracker({ projectId, onGoTo }: { projectId: string; onGoTo
             <Link href={`/opportunities/${stage.trackedOn.id}`} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
               {stage.trackedOn.name}
             </Link>
-            , by the Development Manager and the Project Manager together. Sign items off there.
+            , by the Development Manager and the Project Manager together. Tick items there.
           </p>
         )}
         {stage.stage === 'INITIATION' && !stage.trackedOn && <p className="mt-3 text-sm text-slate-400">This project didn&apos;t come from an opportunity, so there&apos;s no Stage 0 record.</p>}
         {stage.trackedOn?.kind === 'inception' && (
           <p className="mt-3 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-            Stage 1 items are worked and signed off on the{' '}
+            Stage 1 items are worked and ticked on the{' '}
             <button type="button" onClick={() => onGoTo('inception')} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
               Inception (Stage 1)
             </button>{' '}
@@ -206,7 +208,7 @@ export function ProcsaTracker({ projectId, onGoTo }: { projectId: string; onGoTo
                               <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400">{i.evidence}</p>
                             ) : i.manualCheck ? (
                               <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400">
-                                Signed off by {i.manualCheck.doneBy} on {formatDate(i.manualCheck.doneAt)}
+                                Ticked by {i.manualCheck.doneBy} on {formatDate(i.manualCheck.doneAt)}
                                 {i.manualCheck.note && ` — ${i.manualCheck.note}`}
                               </p>
                             ) : (
@@ -219,10 +221,16 @@ export function ProcsaTracker({ projectId, onGoTo }: { projectId: string; onGoTo
                                 </button>
                               )}
                               {editable && !i.done && noteFor !== id && (
-                                <button type="button" onClick={() => setNoteFor(id)} className="text-slate-500 hover:underline">
-                                  Sign off by hand
+                                <button type="button" onClick={() => check(stage.stage, role.key, i.code, true)} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+                                  Tick
                                 </button>
                               )}
+                              {editable && !i.done && noteFor !== id && (
+                                <button type="button" onClick={() => setNoteFor(id)} className="text-slate-500 hover:underline">
+                                  Tick with a note
+                                </button>
+                              )}
+                              {stage.number >= 1 && <RequiredFlag stage={stage.stage} roleKey={role.key} code={i.code} required={Boolean(i.required)} onChanged={load} />}
                               {editable && i.source === 'manual' && (
                                 <button type="button" onClick={() => check(stage.stage, role.key, i.code, false)} className="inline-flex items-center gap-1 text-slate-500 hover:underline">
                                   <Undo2 size={11} /> Undo
@@ -240,7 +248,7 @@ export function ProcsaTracker({ projectId, onGoTo }: { projectId: string; onGoTo
                                   aria-label={`Note for ${i.code}`}
                                 />
                                 <button type="button" onClick={() => check(stage.stage, role.key, i.code, true)} className="h-8 rounded-md bg-emerald-700 px-3 text-xs font-medium text-white hover:bg-emerald-800">
-                                  Sign off
+                                  Tick
                                 </button>
                                 <button type="button" onClick={() => setNoteFor(null)} className="h-8 rounded-md px-2 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
                                   Cancel

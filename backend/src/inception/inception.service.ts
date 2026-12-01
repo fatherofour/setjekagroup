@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { isRequired, loadChecklistFlags } from '../common/checklist-flags.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ScheduleService } from '../schedule/schedule.service.js';
 import { endDateFromStart } from '../schedule/schedule-cpm.util.js';
@@ -103,9 +104,12 @@ export class InceptionService {
       this.prisma.projectMember.findMany({ where: { projectId }, ...MEMBER_SELECT }),
     ]);
     const memberById = new Map(members.map((m) => [m.id, m]));
+    const flags = await loadChecklistFlags(this.prisma);
     return this.state.responsibilities(state).map((role) => ({
       ...role,
       members: role.members.map((id) => memberById.get(id)!).filter(Boolean),
+      // Required or nice to have, as Setjeka sets it (item 15).
+      items: role.items.map((i) => ({ ...i, required: isRequired(flags, 'INCEPTION', role.key, i.code) })),
     }));
   }
 

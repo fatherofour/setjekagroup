@@ -1,4 +1,5 @@
 import { formatDay } from '../common/dates.js';
+import { isRequired, type ChecklistFlags } from '../common/checklist-flags.js';
 /** PROCSA Stage 0 — Project Initiation & Briefing, for every role the
  * matrix and the requirements register name at this stage:
  *  - Development Manager: PROCSA 0.1-0.8 (the only PROCSA role at Stage 0);
@@ -23,6 +24,8 @@ export interface Stage0Facts {
   /** The client's approval of the latest investment decision. */
   clientDecision: { at: Date; by: string } | null;
   checks: { roleKey: string; code: string; note: string | null; doneAt: Date; doneBy: { fullName: string } }[];
+  /** Setjeka's required / nice-to-have settings (item 15). */
+  flags?: ChecklistFlags;
 }
 
 const SECURED = ['AGREEMENT_SIGNED', 'TRANSFERRED', 'LEASED', 'CLIENT_OWNED'];
@@ -126,7 +129,8 @@ export function evaluateStage0(f: Stage0Facts) {
         code: item.code,
         text: item.text,
         tab: item.tab,
-        required: Boolean(item.required),
+        // Setjeka's setting, or the default (item 15, 29 Nov 2026).
+        required: isRequired(f.flags, 'INITIATION', role.key, item.code),
         manual: !item.noManual && role.key !== 'CLIENT',
         done: Boolean(evidence) || Boolean(manual),
         source: evidence ? ('auto' as const) : manual ? ('manual' as const) : null,
@@ -142,6 +146,10 @@ export function evaluateStage0(f: Stage0Facts) {
   if (!f.selectedSite) blockers.push('Site selected');
   if (f.stage !== 'APPROVED') blockers.push(f.clientDecision ? 'Moved to Approved by Setjeka' : 'Investment decision approved by the client');
   const items = roles.flatMap((r) => r.items);
+  // Items Setjeka has marked required must be ticked too (item 15); the
+  // default required ones are already covered by the checks above.
+  const covered = new Set(['DEVELOPMENT_MANAGER:0.4', 'EXECUTIVE:E.1', 'CLIENT:C.2']);
+  for (const r of roles) for (const i of r.items) if (i.required && !i.done && !covered.has(`${r.key}:${i.code}`)) blockers.push(`${i.code} ${i.text}`);
   return { roles, blockers, canConvert: blockers.length === 0, done: items.filter((i) => i.done).length, total: items.length };
 }
 

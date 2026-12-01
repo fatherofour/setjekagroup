@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ProcsaService } from '../delivery/procsa.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -41,6 +42,7 @@ export class StageTransitionsService {
     private readonly audit: AuditLogService,
     private readonly deliverables: DeliverablesService,
     private readonly signoff: SignoffService,
+    private readonly procsa: ProcsaService,
   ) {}
 
   async findAll(projectId: string, ownerId: string) {
@@ -80,6 +82,11 @@ export class StageTransitionsService {
     const pending = await this.prisma.stageTransition.findFirst({ where: { projectId, status: 'PENDING' } });
     if (pending) throw new BadRequestException('A stage transition is already pending for this project');
     await this.assertStageDocumentsApproved(projectId, project.stage);
+    // Items within a stage are ticked, and the stage is signed off once, at
+    // the end (29 Nov 2026 review, item 15). The items Setjeka marks required
+    // must be ticked before the move is put to the client.
+    const outstanding = await this.procsa.requiredOutstanding(projectId, requestedById, project.stage);
+    if (outstanding.length) throw new BadRequestException(`Tick the required items for this stage first: ${outstanding.join('; ')}`);
 
     const transition = await this.prisma.stageTransition.create({
       data: {

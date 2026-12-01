@@ -5625,3 +5625,21 @@ model ApprovalReopening {
   @@index([projectId])
   @@index([opportunityId])
 }
+
+// Whether a stage checklist item is required or nice to have (item 15).
+// Setjeka sets it for every project, item by item; her marked-up PROCSA
+// agreement is to be applied as data. `stage` is a ProjectStage name
+// (INITIATION for Stage 0, run on the opportunity). An item with no row
+// keeps the platform's default (common/checklist-flags.ts).
+model ChecklistItemSetting {
+  id            String   @id @default(uuid())
+  stage         String
+  roleKey       String
+  code          String
+  required      Boolean
+  updatedById   String
+  updatedByName String
+  updatedAt     DateTime @updatedAt
+
+  @@unique([stage, roleKey, code])
+}
