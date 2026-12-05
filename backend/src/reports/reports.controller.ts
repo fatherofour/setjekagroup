@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
-import { IsBoolean, IsDateString, IsEnum, IsOptional } from 'class-validator';
-import { createReadStream } from 'node:fs';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { IsBoolean, IsDateString, IsEnum, IsOptional, IsUUID } from 'class-validator';
+import { createReadStream, statSync } from 'node:fs';
 import type { Response } from 'express';
 import { JwtAccessGuard } from '../auth/guards/jwt-access.guard.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
@@ -12,6 +12,8 @@ class GenerateReportDto {
   @IsEnum(ReportKind) kind!: ReportKind;
   @IsOptional() @IsDateString() from?: string;
   @IsOptional() @IsDateString() to?: string;
+  /** Made by the browser, to ask how far the report has got. */
+  @IsOptional() @IsUUID() jobId?: string;
 }
 
 class ShareReportDto {
@@ -30,13 +32,21 @@ export class ReportsController {
 
   @Post()
   generate(@Param('projectId') projectId: string, @Body() dto: GenerateReportDto, @CurrentUser() user: JwtPayload) {
-    return this.reports.generate(projectId, user.sub, dto.kind, dto.from, dto.to);
+    return this.reports.generate(projectId, user.sub, dto.kind, dto.from, dto.to, dto.jobId);
+  }
+
+  /** How far a report being generated has got (5 Dec 2026). */
+  @Get('progress/:jobId')
+  progress(@Param('projectId') projectId: string, @Param('jobId', ParseUUIDPipe) jobId: string, @CurrentUser() user: JwtPayload) {
+    return this.reports.progress(projectId, user.sub, jobId);
   }
 
   @Get(':id/file')
   async file(@Param('projectId') projectId: string, @Param('id') id: string, @Query('download') download: string | undefined, @CurrentUser() user: JwtPayload, @Res() res: Response) {
     const f = await this.reports.file(projectId, user.sub, id);
     res.setHeader('Content-Type', f.mimeType);
+    // The size, so the browser can show the download filling up.
+    res.setHeader('Content-Length', String(statSync(f.path).size));
     res.setHeader('Content-Disposition', `${download === '0' ? 'inline' : 'attachment'}; filename="${encodeURIComponent(f.filename)}"`);
     createReadStream(f.path).pipe(res);
   }

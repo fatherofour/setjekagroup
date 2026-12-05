@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import type { OnStep } from './report-progress.js';
 import { join } from 'node:path';
 import pptxModule from 'pptxgenjs';
 
@@ -44,7 +45,8 @@ function logoData(): string | null {
 /** The client-facing progress report (Meeting 3 §2.9: PowerPoint, editable).
  * Every slide is ordinary text, tables, shapes and a native chart, so
  * Setjeka can edit it before it goes to the client. */
-export async function progressDeck(d: ReportData): Promise<Buffer> {
+export async function progressDeck(d: ReportData, onStep: OnStep = () => {}): Promise<Buffer> {
+  onStep('Laying out the slides', 60);
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_WIDE';
   pptx.author = 'Setjeka Group';
@@ -319,6 +321,7 @@ export async function progressDeck(d: ReportData): Promise<Buffer> {
   }
 
   // 9. Site photo record
+  onStep('Adding the site photos', 72);
   const photos = d.photos.filter((p) => existsSync(p.path) && (p.mimeType === 'image/jpeg' || p.mimeType === 'image/png'));
   for (let i = 0; i < Math.min(photos.length, 8); i += 4) {
     const s = pptx.addSlide({ masterName: 'SETJEKA' });
@@ -352,5 +355,6 @@ export async function progressDeck(d: ReportData): Promise<Buffer> {
     s.addTable(rows as TableRow[], { x: 0.5, y: 1.5, w: 12.3, colW: [1.6, 7.0, 2.2, 1.5], ...tableStyle, rowH: 0.34 });
   }
 
+  onStep('Writing the PowerPoint file', 85);
   return (await pptx.write({ outputType: 'nodebuffer' })) as Buffer;
 }

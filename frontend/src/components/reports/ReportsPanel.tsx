@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { Download, Eye, EyeOff, FileSpreadsheet, FileText, Loader2, Presentation, Trash2, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Download, Eye, EyeOff, FileSpreadsheet, FileText, Presentation, Trash2, type LucideIcon } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
-import { ApiError, apiFetchBlobUrl } from '@/lib/api-client';
+import { ApiError, apiDownloadWithProgress, apiFetchBlobUrl } from '@/lib/api-client';
+import { ProgressButton, type Progress } from '@/components/ui/ProgressButton';
 import { formatDateTime } from '@/lib/dates';
 import { DateInput } from '@/components/ui/DateInput';
 
@@ -38,6 +39,13 @@ export function ReportsPanel({ projectId, clientView = false }: { projectId: str
   const internal = !clientView && (user?.accountType === 'INTERNAL' || user?.role === 'ADMIN');
   const [reports, setReports] = useState<Report[] | null>(null);
   const [busy, setBusy] = useState<Kind | null>(null);
+  // The Generate button fills up with the server's real steps, then the
+  // download (5 Dec 2026: "show the level it is at", as on model uploads).
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const clearLater = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (clearLater.current) clearTimeout(clearLater.current);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [periods, setPeriods] = useState<Record<string, { from: string; to: string }>>(() =>
     Object.fromEntries(KINDS.map((k) => [k.kind, { from: k.defaultDays ? iso(new Date(Date.now() - k.defaultDays * 86_400_000)) : '', to: iso(new Date()) }])),
@@ -52,22 +60,50 @@ export function ReportsPanel({ projectId, clientView = false }: { projectId: str
   useEffect(load, [load]);
 
   async function generate(kind: Kind) {
+    if (clearLater.current) clearTimeout(clearLater.current);
     setBusy(kind);
     setError(null);
+    setProgress({ phase: 'Generating', percent: 1, detail: 'Starting' });
+    const jobId = crypto.randomUUID();
+    let generating = true;
+    // Ask the server how far it has got, about three times a second.
+    const ask = () =>
+      authedFetch<{ phase: string; percent: number }>(`/projects/${projectId}/reports/progress/${jobId}`)
+        .then((p) => {
+          if (generating) setProgress((prev) => ({ phase: 'Generating', percent: Math.max(prev?.percent ?? 0, p.percent * 0.9), detail: p.phase }));
+        })
+        .catch(() => {});
+    const first = setTimeout(ask, 150);
+    const poll = setInterval(ask, 300);
     try {
       const p = periods[kind];
-      const report = await authedFetch<Report>(`/projects/${projectId}/reports`, { method: 'POST', body: { kind, from: p.from || undefined, to: p.to || undefined } });
+      const report = await authedFetch<Report>(`/projects/${projectId}/reports`, { method: 'POST', body: { kind, from: p.from || undefined, to: p.to || undefined, jobId } });
+      generating = false;
+      clearTimeout(first);
+      clearInterval(poll);
       setReports((r) => [report, ...(r ?? [])]);
-      await download(report);
+      setProgress({ phase: 'Downloading', percent: 90, detail: size(report.sizeBytes) });
+      await download(report, (share) => setProgress({ phase: 'Downloading', percent: 90 + share * 10, detail: size(report.sizeBytes) }));
+      setProgress({ phase: 'Done', percent: 100, tone: 'done', detail: `${kindMeta(kind).format} downloaded · ${size(report.sizeBytes)}` });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'The report could not be generated');
+      const message = e instanceof ApiError ? e.message : 'The report could not be generated';
+      setError(message);
+      setProgress((p) => ({ phase: 'Stopped', percent: p?.percent ?? 0, tone: 'error', detail: message }));
     } finally {
-      setBusy(null);
+      generating = false;
+      clearTimeout(first);
+      clearInterval(poll);
+      clearLater.current = setTimeout(() => {
+        setBusy(null);
+        setProgress(null);
+      }, 3000);
     }
   }
 
-  async function download(r: Report) {
-    const url = await apiFetchBlobUrl(`/projects/${projectId}/reports/${r.id}/file`, accessToken);
+  async function download(r: Report, onProgress?: (share: number) => void) {
+    const url = onProgress
+      ? await apiDownloadWithProgress(`/projects/${projectId}/reports/${r.id}/file`, accessToken, onProgress)
+      : await apiFetchBlobUrl(`/projects/${projectId}/reports/${r.id}/file`, accessToken);
     const a = document.createElement('a');
     a.href = url;
     a.download = `${r.title}.${r.kind === 'PROGRESS_PPTX' ? 'pptx' : r.kind === 'EXCEL_EXPORT' ? 'xlsx' : 'pdf'}`;
@@ -123,15 +159,9 @@ export function ReportsPanel({ projectId, clientView = false }: { projectId: str
                     onChange={(e) => setPeriods({ ...periods, [k.kind]: { ...periods[k.kind], to: e.target.value } })}
                   />
                 </label>
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => generate(k.kind)}
-                  className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
-                >
-                  {busy === k.kind && <Loader2 size={14} className="animate-spin" />}
-                  {busy === k.kind ? 'Generating…' : 'Generate'}
-                </button>
+                <ProgressButton className="ml-auto" progress={busy === k.kind ? progress : null} disabled={busy !== null} onClick={() => void generate(k.kind)}>
+                  Generate
+                </ProgressButton>
               </div>
             </section>
           ))}

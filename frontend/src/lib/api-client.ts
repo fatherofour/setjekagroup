@@ -71,6 +71,29 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   return res.json() as Promise<T>;
 }
 
+/** A file behind auth, downloaded with progress (5 Dec 2026): onProgress
+ * gets the share received, 0 to 1, when the server sends the size. Returns
+ * an object URL the caller revokes. */
+export function apiDownloadWithProgress(path: string, accessToken: string | null | undefined, onProgress: (share: number) => void): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', `${API_URL}${path}`);
+    xhr.responseType = 'blob';
+    if (accessToken) xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+    xhr.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress(1);
+        resolve(URL.createObjectURL(xhr.response as Blob));
+      } else reject(new ApiError(xhr.status, xhr.statusText || 'The download failed'));
+    };
+    xhr.onerror = () => reject(new ApiError(0, 'The download failed: check the connection'));
+    xhr.send();
+  });
+}
+
 // For downloading a file behind auth (a plain <a href> can't carry the
 // Authorization header) — fetches the bytes and hands back an object URL
 // the caller is responsible for revoking after use.

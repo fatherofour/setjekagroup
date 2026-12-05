@@ -4798,6 +4798,28 @@ tab and the guide read Commercial again).
 - Tested: `e2e/company-finance.mjs`, 25/25; `golive-06-fees` updated for
   administrators only (25/25).
 
+### 2.82 The Generate report button shows how far it has got (2026-12-05)
+
+From the 29 Nov App Review ("I need to work on this button so it shows you
+the level"). Each report's Generate button becomes its own progress bar
+(the same `ProgressButton` as model uploads, §2.58), filling to 100%:
+
+- **Generating (0-90%)**, from the server's real steps. The browser makes a
+  `jobId` and sends it with `POST /projects/:id/reports`; the service
+  records each step (`report-progress.ts`, in memory for 10 minutes, one
+  backend): checking the period, reading the project, the programme, cost,
+  risks and registers, contracts and quality records, choosing the site
+  photos, then for the PowerPoint laying out the slides, adding the site
+  photos and writing the file (for a PDF or Excel, writing it), and saving.
+  The button asks `GET /projects/:id/reports/progress/:jobId` about three
+  times a second; only the person who started it can read it.
+- **Downloading (90-100%)**, from the bytes received: the file route now
+  sends `Content-Length`, and `apiDownloadWithProgress` (XHR) reports it.
+- Then "Done" with the format and size for three seconds, and the button
+  is back. A failure shows "Stopped" with the reason.
+- Tested: `e2e/report-progress.mjs`, 11/11, with the browser held to about
+  100 KB/s: 1, 14, 36, 77, then 90 to 100 in steps.
+
 ## 3. Frontend (Next.js)
 
 ### 3.1 App shell

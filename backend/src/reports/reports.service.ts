@@ -11,6 +11,7 @@ import { fmtDate, loadReportData } from './report-data.js';
 import { progressDeck } from './pptx.js';
 import { closeoutPdf, summaryPdf } from './pdf-report.js';
 import { workbook } from './xlsx.js';
+import { reportProgress, type OnStep } from './report-progress.js';
 
 const KIND: Record<ReportKind, { label: string; ext: string; mime: string; clientFacing: boolean }> = {
   PROGRESS_PPTX: { label: 'Progress report', ext: 'pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', clientFacing: true },
@@ -65,7 +66,28 @@ export class ReportsService {
     return this.prisma.projectReport.findMany({ where: { projectId, ...(client ? { clientVisible: true } : {}) }, select: SELECT, orderBy: { createdAt: 'desc' } });
   }
 
-  async generate(projectId: string, userId: string, kind: ReportKind, from?: string, to?: string) {
+  /** With a jobId, each step is recorded so the Generate button can show how
+   * far it has got (progress()). */
+  async generate(projectId: string, userId: string, kind: ReportKind, from?: string, to?: string, jobId?: string) {
+    const step = (jobId && reportProgress.start(jobId, userId, projectId)) || undefined;
+    try {
+      const report = await this.build(projectId, userId, kind, from, to, step);
+      if (jobId) reportProgress.finish(jobId);
+      return report;
+    } catch (e) {
+      if (jobId) reportProgress.finish(jobId, e instanceof Error ? e.message : 'The report could not be generated');
+      throw e;
+    }
+  }
+
+  progress(projectId: string, userId: string, jobId: string) {
+    const p = reportProgress.get(jobId, userId, projectId);
+    if (!p) throw new NotFoundException('No report is being generated with that reference');
+    return p;
+  }
+
+  private async build(projectId: string, userId: string, kind: ReportKind, from: string | undefined, to: string | undefined, step: OnStep = () => {}) {
+    step('Checking the period', 3);
     const { internal } = await this.access(projectId, userId);
     if (!internal) throw new ForbiddenException('Only Setjeka staff generate reports');
     const meta = KIND[kind];
@@ -79,9 +101,11 @@ export class ReportsService {
     const start = from ? new Date(`${from}T00:00:00.000+02:00`) : kind === 'CLOSEOUT_PDF' ? (project.startDate ?? project.createdAt) : new Date(end.getTime() - 7 * 86_400_000);
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) throw new BadRequestException('Choose a valid report period');
 
-    const data = await loadReportData(this.prisma, this.commercial, this.procsa, projectId, userId, { start, end }, { clientFacing: meta.clientFacing });
+    const data = await loadReportData(this.prisma, this.commercial, this.procsa, projectId, userId, { start, end }, { clientFacing: meta.clientFacing }, step);
+    if (kind !== 'PROGRESS_PPTX') step(kind === 'EXCEL_EXPORT' ? 'Writing the Excel workbook' : 'Writing the PDF on the letterhead', 70);
     const bytes =
-      kind === 'PROGRESS_PPTX' ? await progressDeck(data) : kind === 'SUMMARY_PDF' ? await summaryPdf(data) : kind === 'CLOSEOUT_PDF' ? await closeoutPdf(data) : await workbook(data);
+      kind === 'PROGRESS_PPTX' ? await progressDeck(data, step) : kind === 'SUMMARY_PDF' ? await summaryPdf(data) : kind === 'CLOSEOUT_PDF' ? await closeoutPdf(data) : await workbook(data);
+    step('Saving the report', 95);
 
     const id = randomUUID();
     const filename = `${id}.${meta.ext}`;

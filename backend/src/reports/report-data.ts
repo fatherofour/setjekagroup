@@ -6,6 +6,7 @@ import { milestoneStatus } from '../opportunities/milestones.js';
 import { INCEPTION_DELIVERABLES } from '../inception/procsa.js';
 import { REGISTER_BY_KEY } from '../delivery/registers.js';
 import { photoRootDir } from '../site-photos/upload.util.js';
+import type { OnStep } from './report-progress.js';
 
 export const STAGE_LABEL: Record<string, string> = {
   INITIATION: 'Stage 0 · Initiation',
@@ -30,14 +31,17 @@ export async function loadReportData(
   userId: string,
   period: { start: Date; end: Date },
   options: { clientFacing: boolean },
+  onStep: OnStep = () => {},
 ) {
   const now = new Date();
+  onStep('Reading the project', 8);
   const project = await prisma.project.findUniqueOrThrow({
     where: { id: projectId },
     select: { id: true, name: true, projectCode: true, stage: true, status: true, client: true, location: true, currency: true, value: true, startDate: true, endDate: true },
   });
   const inPeriod = { gte: period.start, lte: period.end };
 
+  onStep('Reading the programme, cost, risks and registers', 15);
   const [
     activities,
     baselines,
@@ -131,6 +135,7 @@ export async function loadReportData(
 
   // The QS's contracts and payment certificates (2026-10-28), and the
   // non-conformance reports (2026-10-29).
+  onStep('Reading contracts, certificates and quality records', 40);
   const [contractRows, valuationRows, ncrRows] = await Promise.all([
     prisma.projectContract.findMany({ where: { projectId }, include: { contractor: { select: { name: true } } }, orderBy: { createdAt: 'asc' } }),
     prisma.valuation.findMany({ where: { projectId }, orderBy: [{ contractId: 'asc' }, { number: 'asc' }], include: { contract: { select: { title: true, currency: true, contractor: { select: { name: true } } } } } }),
@@ -192,6 +197,7 @@ export async function loadReportData(
     ...tasks.map((t) => ({ action: t.title, owner: person(t.assignedTo) ?? '—', dueDate: t.dueDate, area: 'Task' })),
   ].sort((a, b) => (a.dueDate?.getTime() ?? Infinity) - (b.dueDate?.getTime() ?? Infinity));
 
+  onStep('Choosing the site photos', 52);
   const periodPhotos = photos.filter((p) => p.takenAt >= period.start && p.takenAt <= period.end);
   const chosenPhotos = (periodPhotos.length ? periodPhotos : photos).slice(0, 8).map((p) => ({ ...p, path: join(photoRootDir(), p.storedFilename) }));
 
